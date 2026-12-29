@@ -75,8 +75,8 @@ screen is locked.
 
 ### In this order
 
-1. **`snap`**. Used most, and already pure niri logic. The script runs about eight programs and sleeps 30 to 50 ms
-   in between; over the socket, one connection is enough. Rules to keep: the first press snaps to half the
+1. **`snap`**, done. Used most, and already pure niri logic. The script runs about eight programs and sleeps 30 to 50 ms
+   in between; `mshell` uses one connection, and takes 32 instead of 85 ms per key press. Rules to keep: the first press snaps to half the
    width, the same direction again moves to the next monitor, up and down maximise first and then move to
    the monitor or workspace there.
 2. **`dropdown`**. New behaviour: one floating terminal, found by its app id. Hidden: bring it to the
@@ -84,9 +84,14 @@ screen is locked.
    Size and position come from a window rule in KDL.
 3. **`lock`**. `Lock.sh` as it is, including hyprlock as the fallback. swayidle depends on the promise that
    it returns only once the screen is locked, so test sleep and wake before switching over.
-4. **`toggle`**. niri has no command for this, but it reloads its configuration when a file changes. `mshell`
-   would write a small file that `config.kdl` includes last, such as `animations { off; }`. First check in a
-   nested niri that such a file overrides only what it names.
+4. **`toggle`**. niri has no command for this, but it reloads its configuration within about half a second
+   when a file changes. So `mshell` rewrites a small file that `config.kdl` includes last:
+   `include optional=true "~/.local/state/mshell/toggle.kdl"`. Tried in a nested niri 26.04:
+   - `animations { off; }` turns them off and an empty file brings everything back, with the durations.
+   - `optional=true` is a must: without it and without the file, niri ignores the whole configuration.
+   - `touchpad { off; }` replaces the whole touchpad section, by the documentation. Harmless while it is off,
+     but not seen in action, because a nested niri has no touchpad.
+   - Write a new file and rename it over the old one, so that niri never reads half of it.
 5. **`kill`**. The end of the list, because `Mod+Q` already closes windows properly.
 
 ## Step 3: menus
