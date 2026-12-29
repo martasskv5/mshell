@@ -5,9 +5,12 @@ use std::{fs, path::PathBuf};
 use anyhow::{Context, Result};
 use serde::{Serialize, de::DeserializeOwned};
 
-fn path(name: &str) -> Result<PathBuf> {
+/// In a folder that exists.
+pub fn path(name: &str) -> Result<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
-    Ok(PathBuf::from(runtime).join("mshell").join(name))
+    let dir = PathBuf::from(runtime).join("mshell");
+    fs::create_dir_all(&dir).with_context(|| dir.display().to_string())?;
+    Ok(dir.join(name))
 }
 
 /// Nothing if there is none, or if another version wrote it.
@@ -17,9 +20,6 @@ pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
 
 pub fn save<T: Serialize>(name: &str, value: &T) -> Result<()> {
     let path = path(name)?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).with_context(|| dir.display().to_string())?;
-    }
     // Renamed, so that two quick key presses never see half a file.
     let new = path.with_extension(std::process::id().to_string());
     fs::write(&new, serde_json::to_vec(value)?).with_context(|| new.display().to_string())?;

@@ -79,10 +79,10 @@ screen is locked.
    in between; `mshell` uses one connection, and takes 32 instead of 85 ms per key press. Rules to keep: the first press snaps to half the
    width, the same direction again moves to the next monitor, up and down maximise first and then move to
    the monitor or workspace there.
-2. **`dropdown`**. New behaviour: one floating terminal, found by its app id. Hidden: bring it to the
-   current workspace and focus it. Focused: move it away to a workspace of its own. Not running: start it.
+2. **`dropdown`**, done. New behaviour: one floating terminal, found by its app id. Hidden: bring it to the
+   current workspace and focus it. Focused: move it away to the last workspace. Not running: start it.
    Size and position come from a window rule in KDL.
-3. **`lock`**. `Lock.sh` as it is, including hyprlock as the fallback. swayidle depends on the promise that
+3. **`lock`**, done. `Lock.sh` as it is, but it always asks the compositor instead of trusting the list of processes, including hyprlock as the fallback. swayidle depends on the promise that
    it returns only once the screen is locked, so test sleep and wake before switching over.
 4. **`toggle`**. niri has no command for this, but it reloads its configuration within about half a second
    when a file changes. So `mshell` rewrites a small file that `config.kdl` includes last:

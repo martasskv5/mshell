@@ -28,7 +28,14 @@ weston --backend=headless --renderer=gl --refresh-rate=60000 --width=1920 --heig
 pids=$!
 wait_for '[ -S "$dir/parent" ]'
 echo 'hotkey-overlay { skip-at-startup; }
-layout { gaps 4; }' >"$dir/config.kdl"
+layout { gaps 4; }
+window-rule {
+    match app-id="^mshell\\.dropdown$"
+    open-floating true
+    default-column-width { proportion 0.65; }
+    default-window-height { proportion 0.65; }
+    default-floating-position x=0 y=60 relative-to="top"
+}' >"$dir/config.kdl"
 WAYLAND_DISPLAY=$dir/parent niri -c "$dir/config.kdl" >"$dir/log" 2>&1 &
 pids="$! $pids"
 wait_for 'ls "$dir"/niri.*.sock >/dev/null 2>&1'
@@ -68,6 +75,31 @@ if "$mshell" snap sideways 2>/dev/null; then
     echo "FAILED: accepted a wrong direction" >&2
     exit 1
 fi
+
+terminal() {
+    niri msg -j windows | jq -r '.[] | select(.app_id == "mshell.dropdown") | "\(.workspace_id) \(.is_focused) \(.is_floating)"'
+}
+here() { niri msg -j workspaces | jq '.[] | select(.is_focused).id'; }
+dropdown() { "$mshell" dropdown "$@"; }
+for command in "kitty --config=NONE -o confirm_os_window_close=0" "alacritty"; do
+    command -v "${command%% *}" >/dev/null || continue
+    # The second key press comes while it starts.
+    dropdown $command; dropdown $command
+    wait_for '[ "$(terminal)" = "$(here) true true" ]'
+    place=$(niri msg -j focused-window | jq -c .layout)
+    dropdown $command
+    wait_for 'case "$(terminal)" in "$(here) "*) false ;; *" false true") true ;; *) false ;; esac'
+    "$mshell" snap up
+    dropdown $command; wait_for '[ "$(terminal)" = "$(here) true true" ]'
+    niri msg action focus-tiling
+    wait_for '[ "$(terminal)" = "$(here) false true" ]'
+    dropdown $command; wait_for '[ "$(terminal)" = "$(here) true true" ]'
+    echo "$command: $place"
+    niri msg action close-window
+    wait_for '[ -z "$(terminal)" ]'
+    # Until it may start again.
+    rm "$dir/mshell/dropdown"
+done
 
 time_of() {
     start=$(date +%s%N)

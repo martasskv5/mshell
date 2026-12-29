@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result, bail};
-use niri_ipc::{Action, Output, Request, Response, Window, socket::Socket};
+use niri_ipc::{Action, Output, Request, Response, Window, Workspace, socket::Socket};
 
 pub struct Niri(Socket);
 
@@ -35,6 +35,20 @@ impl Niri {
     pub fn outputs(&mut self) -> Result<HashMap<String, Output>> {
         match self.ask(Request::Outputs)? {
             Response::Outputs(outputs) => Ok(outputs),
+            other => bail!("unexpected reply {other:?}"),
+        }
+    }
+
+    pub fn windows(&mut self) -> Result<Vec<Window>> {
+        match self.ask(Request::Windows)? {
+            Response::Windows(windows) => Ok(windows),
+            other => bail!("unexpected reply {other:?}"),
+        }
+    }
+
+    pub fn workspaces(&mut self) -> Result<Vec<Workspace>> {
+        match self.ask(Request::Workspaces)? {
+            Response::Workspaces(workspaces) => Ok(workspaces),
             other => bail!("unexpected reply {other:?}"),
         }
     }
