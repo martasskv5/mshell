@@ -93,8 +93,8 @@ impl Dotfiles {
         ensure!(host.is_dir(), "missing {}", host.display());
         let home = home()?;
         let config = home.join(".config");
-        // For files that programs generate.
-        for name in ["niri", "kitty", "rofi"] {
+        // For files that programs generate, or include and miss.
+        for name in ["niri", "kitty", "noctalia", "rofi"] {
             fs::create_dir_all(host.join(name))?;
         }
         fs::create_dir_all(&config)?;

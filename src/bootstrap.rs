@@ -22,6 +22,8 @@ const DOTFILES: &str = "martasskv5/dotFiles";
 const MLOCK: &str = "https://github.com/martasskv5/mlock/releases/latest/download/install.sh";
 const CACHYOS: &str = "https://mirror.cachyos.org/cachyos-repo.tar.xz";
 
+const NVIDIA: &str = "0x10de";
+
 const GREETD: &str = "\
 [terminal]
 vt = 1
@@ -170,7 +172,10 @@ pub fn run(args: &[&str]) -> Result<()> {
     // Without it 32 bit packages are missing, such as those of Steam.
     problems.note("multilib", enable_multilib());
     if add_cachyos {
-        problems.note("CachyOS repositories", enable_cachyos(&options));
+        // Without them everything would come from elsewhere, for hours, and not as asked.
+        enable_cachyos().context(
+            "cannot add the CachyOS repositories; try again, or go without them with --no-cachyos",
+        )?;
     }
 
     step("Packages");
@@ -382,17 +387,19 @@ fn with_download(url: &str, act: impl FnOnce(&Path, &str) -> Result<()>) -> Resu
 }
 
 /// With their own script, which finds out what this processor can do.
-fn enable_cachyos(options: &Options) -> Result<()> {
+fn enable_cachyos() -> Result<()> {
     with_download(CACHYOS, |folder, name| {
         check(Command::new("tar").args(["-xf", name]).current_dir(folder))?;
+        // Many networks block the port that it asks the key server on by default.
+        let path = folder.join("cachyos-repo/cachyos-repo.sh");
+        let text = fs::read_to_string(&path)?;
+        let text = text.replace("--keyserver keyserver.", "--keyserver hkps://keyserver.");
+        fs::write(&path, text)?;
         let mut script = Command::new("sudo");
         script
             .arg("./cachyos-repo.sh")
             .current_dir(folder.join("cachyos-repo"));
-        if !options.yes {
-            return check(&mut script);
-        }
-        // It has no option for that. "yes" ends when the script does.
+        // It asks again and has no option against that. "yes" ends when the script does.
         let mut yes = Command::new("yes").stdout(Stdio::piped()).spawn()?;
         script.stdin(yes.stdout.take().context("no output")?);
         let result = check(&mut script);
@@ -403,22 +410,38 @@ fn enable_cachyos(options: &Options) -> Result<()> {
     })
 }
 
-/// The login screen needs Vulkan, and a fresh Arch may have no driver for it.
-fn install_drivers(lists: &mut Lists) -> Result<()> {
-    let mut drivers = Vec::new();
-    for card in fs::read_dir("/sys/class/drm")
+/// The makers of the graphics cards here, as PCI numbers.
+fn graphics() -> Vec<String> {
+    let cards = fs::read_dir("/sys/class/drm")
         .into_iter()
         .flatten()
-        .flatten()
-    {
-        let vendor = fs::read_to_string(card.path().join("device/vendor")).unwrap_or_default();
-        match vendor.trim() {
-            "0x8086" => drivers.push("vulkan-intel"),
-            "0x1002" => drivers.push("vulkan-radeon"),
-            _ => {}
-        }
+        .flatten();
+    let vendors =
+        cards.filter_map(|card| fs::read_to_string(card.path().join("device/vendor")).ok());
+    let mut vendors: Vec<_> = vendors.map(|vendor| vendor.trim().to_owned()).collect();
+    vendors.sort_unstable();
+    vendors.dedup();
+    vendors
+}
+
+/// The package with the Vulkan driver, which the login screen needs. A fresh Arch may have none.
+fn driver_for(vendor: &str) -> Option<&'static str> {
+    match vendor {
+        "0x8086" => Some("vulkan-intel"),
+        "0x1002" => Some("vulkan-radeon"),
+        // Which one fits depends on the kernel and the card.
+        NVIDIA => None,
+        // Virtual machines: the processor draws.
+        _ => Some("vulkan-swrast"),
     }
-    drivers.sort_unstable();
+}
+
+fn install_drivers(lists: &mut Lists) -> Result<()> {
+    let vendors = graphics();
+    let mut drivers: Vec<_> = vendors
+        .iter()
+        .filter_map(|vendor| driver_for(vendor))
+        .collect();
     drivers.dedup();
     if drivers.is_empty() {
         return Ok(());
@@ -508,19 +531,13 @@ fn install_mlock() -> Result<()> {
     sudo(&["systemctl", "enable", "greetd.service"])
 }
 
+/// Some driver is not enough: the lists can bring that of another card.
 fn has_vulkan() -> bool {
-    let has_driver = fs::read_dir("/usr/share/vulkan/icd.d")
-        .is_ok_and(|mut drivers| drivers.any(|driver| driver.is_ok()));
-    let vendors: Vec<_> = fs::read_dir("/sys/class/drm")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|card| fs::read_to_string(card.path().join("device/vendor")).ok())
-        .collect();
-    // The driver of NVIDIA has two parts, and the one in the kernel depends on the kernel.
-    let is_only_nvidia =
-        !vendors.is_empty() && vendors.iter().all(|vendor| vendor.trim() == "0x10de");
-    has_driver && (!is_only_nvidia || runs("modinfo", &["nvidia"]))
+    graphics().iter().any(|vendor| match driver_for(vendor) {
+        Some(package) => runs("pacman", &["-Q", package]),
+        // It has two parts, and one of them is in the kernel.
+        None => runs("pacman", &["-Q", "nvidia-utils"]) && runs("modinfo", &["nvidia"]),
+    })
 }
 
 fn enable(settings: &Settings, problems: &mut Problems) {

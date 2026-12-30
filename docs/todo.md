@@ -50,8 +50,8 @@ it they do nothing, **`Mod+L`** included.
 
 ## Then
 
-- [ ] Try `mshell bootstrap` on a real new device. Tried so far in a container with a clean Arch: not the CachyOS
-      repositories, the login itself, graphics drivers or user services.
+- [ ] Try `mshell bootstrap` on a real new device. In a VM with a minimal Arch it works up to the desktop, login and lock
+      included. Not tried: drivers of real graphics cards, and cloning over ssh.
 - [ ] Decide about the packages marked as redundant: `mshell packages` lists them.
 - [ ] Try `mshell update --tools` and `mshell install --force`; so far they ran only with programs that pretend.
 - [ ] Delete the scripts that nothing uses any more, `Lock.sh` with `LockScreen.sh` and `RestoreExternalOutputs.sh`.
