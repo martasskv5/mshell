@@ -15,6 +15,7 @@ State of 2026-12-30. The reasons and the design are in [plan.md](plan.md); this 
 | `mshell link`, `collect`                 | `link.sh`, `collect.sh`        |                      |
 | `mshell install`, `update`, `remove`     | functions `i`, `u`, `r`        |                      |
 | `mshell packages [sync]`                 | `packages/source.py`, decman   |                      |
+| `mshell bootstrap`, `init`               |                                |                      |
 
 - niri 26.12: the build for it passes the nested test with both 26.12 and 26.04.
 - Dropdown focus: kitty used its activation token late and took the focus back, on 26.04 too. It no longer gets one.
@@ -42,13 +43,16 @@ The screenshots with a delay (`--in5`, `--in10`) have no direct replacement and 
 The keys and the functions `i`, `u` and `r` call `~/.cargo/bin/mshell`, which the dotfiles do not bring along. Without
 it they do nothing, **`Mod+L`** included.
 
-- [ ] Bring this repository there, which has no remote yet. `cargo install --path .`, and install `mlock`.
+- [ ] Run `install.sh` of the latest release there before pulling the dotfiles, and install `mlock`.
 - [ ] `mshell toggle touchpad`; a nested niri has no touchpad.
 - [ ] The keyboard backlight keys: `noctalia msg keyboard-backlight-up`, `keyboard-backlight-down`.
 - [ ] `mshell packages`, to see whether its list is still right. Its tools from uv, pnpm, cargo and dotnet are not listed yet.
 
 ## Then
 
+- [ ] Try `mshell bootstrap` on a real new device. Tried so far in a container with a clean Arch: not the CachyOS
+      repositories, the login itself, graphics drivers or user services.
+- [ ] Decide about the packages marked as redundant: `mshell packages` lists them.
 - [ ] Try `mshell update --tools` and `mshell install --force`; so far they ran only with programs that pretend.
 - [ ] Delete the scripts that nothing uses any more, `Lock.sh` with `LockScreen.sh` and `RestoreExternalOutputs.sh`.
 

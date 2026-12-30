@@ -2,6 +2,7 @@
 
 use std::{
     collections::BTreeSet,
+    fs,
     process::{Command, Stdio},
     sync::{
         Arc,
@@ -253,6 +254,112 @@ fn unlist(options: &Options, lists: &mut Option<Lists>, gone: BTreeSet<String>) 
     lists.save()
 }
 
+/// For a new device: everything in its lists, whatever of it works. Returns what did not.
+pub fn install_listed(lists: &Lists) -> Result<Vec<String>> {
+    let mut installed = query(&["-Qq"])?;
+    installed.extend(tools::installed()?);
+    let missing: Vec<_> = lists.wanted().difference(&installed).cloned().collect();
+    let (tools, packages): (Vec<&str>, Vec<&str>) = missing
+        .iter()
+        .map(String::as_str)
+        .partition(|name| Tool::parse(name).is_some());
+    let in_repos = query(&["-Slq"])?;
+    let (from_repos, from_aur): (Vec<_>, Vec<_>) = packages
+        .into_iter()
+        .partition(|name| in_repos.contains(*name));
+    let mut failed = Vec::new();
+    let mut one_by_one = |manager, packages: Vec<&str>| {
+        for package in packages {
+            if let Err(error) = manage(manager, &["-S", "--needed"], false, &[package]) {
+                eprintln!("mshell: {package}: {error:#}");
+                failed.push(package.to_owned());
+            }
+        }
+    };
+    // One that conflicts or is broken stops all of them, so then each has to go alone.
+    if !from_repos.is_empty()
+        && manage(Manager::Pacman, &["-S", "--needed"], false, &from_repos).is_err()
+    {
+        one_by_one(Manager::Pacman, from_repos);
+    }
+    // Cargo comes without a compiler then, which packages of the AUR need too.
+    if runs("rustup", &["--version"]) && !runs("rustc", &["--version"]) {
+        let status = Command::new("rustup").args(["default", "stable"]).status();
+        if !status.is_ok_and(|status| status.success()) {
+            eprintln!("mshell: rustup cannot get the compiler");
+        }
+    }
+    if !from_aur.is_empty() {
+        if let Err(error) = get_yay() {
+            eprintln!("mshell: no yay: {error:#}");
+            failed.extend(from_aur.into_iter().map(str::to_owned));
+        } else {
+            one_by_one(Manager::Yay, from_aur);
+        }
+    }
+    for package in tools {
+        if let Some((tool, name)) = Tool::parse(package)
+            && let Err(error) = tool.install(name)
+        {
+            eprintln!("mshell: {package}: {error:#}");
+            failed.push(package.to_owned());
+        }
+    }
+    Ok(failed)
+}
+
+/// Installs for this device and puts them in its list.
+pub fn install_here(lists: &mut Lists, packages: &[&str]) -> Result<()> {
+    manage(Manager::Pacman, &["-S", "--needed"], false, packages)?;
+    lists.add(&installed_names(packages)?, false, None);
+    lists.save()
+}
+
+/// Whether it is there and ends well.
+pub fn runs(program: &str, args: &[&str]) -> bool {
+    let status = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    status.is_ok_and(|status| status.success())
+}
+
+/// CachyOS has it in its repositories, Arch only in the AUR.
+fn get_yay() -> Result<()> {
+    if runs("yay", &["--version"]) {
+        return Ok(());
+    }
+    if is_in_repos("yay") {
+        return manage(Manager::Pacman, &["-S", "--needed"], false, &["yay"]);
+    }
+    let folder = Command::new("mktemp").arg("-d").output()?.stdout;
+    let folder = String::from_utf8(folder)?;
+    let folder = folder.trim();
+    ensure!(!folder.is_empty(), "no folder for temporary files");
+    let url = "https://aur.archlinux.org/yay-bin.git";
+    println!("=== makepkg yay-bin");
+    let cloned = Command::new("git")
+        .args(["clone", "-q", "--depth=1", url, folder])
+        .status()?;
+    ensure!(cloned.success(), "cannot clone {url}");
+    let built = Command::new("makepkg")
+        .args(["-si", "--noconfirm"])
+        .current_dir(folder)
+        .status()?;
+    fs::remove_dir_all(folder)?;
+    ensure!(built.success(), "makepkg failed ({built})");
+    Ok(())
+}
+
+/// What was installed on purpose, for a new list.
+pub fn installed_here() -> Result<BTreeSet<String>> {
+    let mut packages = query(&["-Qqet"])?;
+    packages.extend(tools::installed()?);
+    Ok(packages)
+}
+
 /// Compares, and with `sync` also acts. Always asks, because it can be much at once.
 pub fn packages(args: &[&str]) -> Result<()> {
     let (sync, remove) = match args {
@@ -263,15 +370,17 @@ pub fn packages(args: &[&str]) -> Result<()> {
     };
     let lists = Lists::load(&Dotfiles::open()?)?;
     let wanted = lists.wanted();
+    let redundant = lists.redundant();
     ensure!(!wanted.is_empty(), "the package lists are empty");
     let tools = tools::installed()?;
     let mut installed = query(&["-Qq"])?;
     installed.extend(tools.iter().cloned());
     let missing: Vec<_> = wanted.difference(&installed).map(String::as_str).collect();
+    let listed = lists.listed();
     // Not what another package needs anyway.
     let mut explicit = query(&["-Qqet"])?;
     explicit.extend(tools);
-    let unlisted: Vec<_> = explicit.difference(&wanted).map(String::as_str).collect();
+    let unlisted: Vec<_> = explicit.difference(&listed).map(String::as_str).collect();
     let show = |what: &str, packages: &[&str]| {
         println!("{what}: {}", packages.len());
         for package in packages {
@@ -280,6 +389,15 @@ pub fn packages(args: &[&str]) -> Result<()> {
     };
     show("In the lists, but not installed", &missing);
     show("Installed, but in no list", &unlisted);
+    let redundant: Vec<_> = redundant
+        .iter()
+        .filter(|(package, _)| installed.contains(*package))
+        .map(|(package, why)| format!("{package}: {why}"))
+        .collect();
+    if !redundant.is_empty() {
+        let redundant: Vec<_> = redundant.iter().map(String::as_str).collect();
+        show("Installed, but marked as redundant", &redundant);
+    }
     if !sync {
         return Ok(());
     }
@@ -308,7 +426,7 @@ pub fn packages(args: &[&str]) -> Result<()> {
 }
 
 /// With Ctrl+C the package manager ends in its own time, and this only after it.
-fn wait_for_children() -> Result<()> {
+pub fn wait_for_children() -> Result<()> {
     // Not ignored, because they would inherit that.
     signal_hook::flag::register(
         signal_hook::consts::SIGINT,
@@ -346,7 +464,7 @@ fn manage(manager: Manager, operation: &[&str], confirm: bool, packages: &[&str]
     Ok(())
 }
 
-fn sudo(args: &[&str]) -> Result<()> {
+pub fn sudo(args: &[&str]) -> Result<()> {
     let status = Command::new("sudo").args(args).status()?;
     ensure!(
         status.success(),
@@ -358,7 +476,7 @@ fn sudo(args: &[&str]) -> Result<()> {
 
 /// Asks for the password once, at the start. A download or a build can take longer than sudo remembers it, and
 /// yay needs it only after that, and after pacman had its turn.
-fn keep_sudo() -> Result<()> {
+pub fn keep_sudo() -> Result<()> {
     static IS_KEPT: AtomicBool = AtomicBool::new(false);
     if IS_KEPT.swap(true, Ordering::Relaxed) {
         return Ok(());

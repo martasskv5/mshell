@@ -94,7 +94,8 @@ impl Tool {
     fn run(self, args: &[&str], name: &str) -> Result<()> {
         let program = self.program();
         println!("=== {program} {} {name}", args.join(" "));
-        let status = Command::new(program)
+        let status = self
+            .command()?
             .args(args)
             .arg(name)
             .status()
@@ -128,9 +129,26 @@ impl Tool {
         })
     }
 
+    /// pnpm only installs globally into a folder it is told, which must be in the path. The shell of a new
+    /// device does not do that yet.
+    fn command(self) -> Result<Command> {
+        let mut command = Command::new(self.program());
+        if self == Self::Pnpm && std::env::var_os("PNPM_HOME").is_none() {
+            let home = std::env::home_dir().context("no home folder")?;
+            let folder = home.join(".local/share/pnpm");
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let bin = [folder.join("bin"), folder.clone()];
+            let path = std::env::join_paths(bin.into_iter().chain(std::env::split_paths(&path)))?;
+            command.env("PNPM_HOME", folder).env("PATH", path);
+        }
+        Ok(command)
+    }
+
     /// Nothing if it is not there, or has no global folder yet.
     fn ask(self, args: &[&str]) -> Option<String> {
-        let output = Command::new(self.program())
+        let output = self
+            .command()
+            .ok()?
             .args(args)
             .stderr(Stdio::null())
             .output()

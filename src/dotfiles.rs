@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub struct Dotfiles {
     pub root: PathBuf,
@@ -19,36 +19,65 @@ pub struct Dotfiles {
 }
 
 /// `mshell.json` in the repository.
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
-struct Settings {
+pub struct Settings {
     /// What `collect` finds here is shared; on other devices it belongs to the device.
-    main_host: Option<String>,
+    pub main_host: Option<String>,
     /// Names that `collect` leaves alone. `*` stands for anything.
-    collect_skip: Vec<String>,
+    pub collect_skip: Vec<String>,
     /// Names with files in `shared` and in `hosts`, so that no copy can be right.
-    merge_by_hand: Vec<String>,
+    pub merge_by_hand: Vec<String>,
+    /// For `bootstrap`: repositories to clone, by the place below the home folder.
+    pub clone: BTreeMap<String, String>,
+    /// For `bootstrap`: units to enable, if they are there.
+    pub services: Vec<String>,
+    pub user_services: Vec<String>,
 }
 
-fn home() -> Result<PathBuf> {
+pub fn home() -> Result<PathBuf> {
     std::env::home_dir().context("no home folder")
 }
 
 impl Dotfiles {
     /// `$MSHELL_DOTFILES`, or else `~/dotfiles`.
-    pub fn open() -> Result<Self> {
-        let root = match std::env::var_os("MSHELL_DOTFILES") {
+    pub fn place() -> Result<PathBuf> {
+        Ok(match std::env::var_os("MSHELL_DOTFILES") {
             Some(root) => std::path::absolute(root)?,
             None => home()?.join("dotfiles"),
-        };
-        ensure!(root.is_dir(), "no dotfiles in {}", root.display());
+        })
+    }
+
+    /// Makes the folder of this device, and returns whether it is new.
+    pub fn prepare(root: &Path) -> Result<bool> {
+        let host = root.join("hosts").join(Self::host()?);
+        if host.is_dir() {
+            return Ok(false);
+        }
+        fs::create_dir_all(host.join("apps"))?;
+        // git does not keep empty folders.
+        fs::write(host.join("apps/.gitkeep"), "")?;
+        println!("new: {}", host.display());
+        Ok(true)
+    }
+
+    fn host() -> Result<String> {
         let host = fs::read_to_string("/etc/hostname").context("/etc/hostname")?;
         let host = host.trim().to_owned();
         ensure!(!host.is_empty(), "/etc/hostname is empty");
-        Ok(Self { root, host })
+        Ok(host)
     }
 
-    fn settings(&self) -> Result<Settings> {
+    pub fn open() -> Result<Self> {
+        let root = Self::place()?;
+        ensure!(root.is_dir(), "no dotfiles in {}", root.display());
+        Ok(Self {
+            root,
+            host: Self::host()?,
+        })
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
         let path = self.root.join("mshell.json");
         match fs::read(&path) {
             Ok(text) => serde_json::from_slice(&text).with_context(|| path.display().to_string()),
@@ -104,7 +133,7 @@ impl Dotfiles {
         }
         for source in entries(&self.root.join("home"))? {
             let name = file_name(&source);
-            if name.starts_with('.') {
+            if name.starts_with('.') && name != ".gitkeep" {
                 links.insert(home.join(name), source);
             }
         }
@@ -135,6 +164,25 @@ impl Dotfiles {
             self.host,
             links.len()
         );
+        Ok(())
+    }
+
+    /// The files of the shells, for new dotfiles.
+    pub fn collect_home(&self) -> Result<()> {
+        for name in [
+            ".bashrc",
+            ".bash_profile",
+            ".profile",
+            ".zshrc",
+            ".zprofile",
+            ".zshenv",
+        ] {
+            let source = home()?.join(name);
+            if source.is_file() && !source.is_symlink() {
+                println!("COPY {name} -> home/{name}");
+                fs::copy(source, self.root.join("home").join(name))?;
+            }
+        }
         Ok(())
     }
 

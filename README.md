@@ -73,6 +73,41 @@ They are in `~/dotfiles`, or where `MSHELL_DOTFILES` points to.
 
 From the main host it copies to `shared`, from others to `hosts/<hostname>/apps`.
 
+## A new device
+
+On a fresh Arch, also a minimal one, as a user who may use sudo:
+
+```sh
+curl -fsSLO https://github.com/martasskv5/mshell/releases/latest/download/install.sh
+sh install.sh
+~/.cargo/bin/mshell bootstrap
+```
+
+`bootstrap` gets the dotfiles over ssh, or over https if there is no key, or from the repository you name:
+`mshell bootstrap <owner>/<name>` or any address. Then it asks what it needs to know, and works alone after that:
+
+1. The CachyOS repositories, if you want them, with their official script. Some packages are only there.
+2. The shared packages, in the categories you choose, and those of this device. What cannot be installed is skipped and
+   named at the end.
+3. The repositories in `clone`, the links, and [mlock](https://github.com/martasskv5/mlock) from its latest release as
+   the login screen. Without a Vulkan driver the login screen stays as it was.
+4. The services in `services` and `user_services`, and zsh as the shell if the dotfiles have a `.zshrc`.
+
+A device that the dotfiles do not know gets its folder in `hosts`. `bootstrap` can run again after something failed.
+
+`mshell init` creates new dotfiles in `~/dotfiles`: the folders and settings, and with `--current` also the
+configuration, shell files and packages of this device. It commits nothing, so that you can look for secrets first.
+
+`mshell.json` holds what `bootstrap` needs, too:
+
+```json
+{
+  "clone": { ".oh-my-zsh": "https://github.com/ohmyzsh/ohmyzsh.git" },
+  "services": ["NetworkManager.service"],
+  "user_services": ["wayscriber.service"]
+}
+```
+
 ## Packages
 
 For Arch, with pacman and yay. `packages/shared.txt` in the dotfiles lists what all devices have, and
@@ -93,13 +128,17 @@ A line `## CLI tools` in a list starts a category. `mshell install --category cl
 is installed already; the start of the name is enough. Without it a package goes where another list has it, or else under
 `## Unsorted`. For a new category, write its line in a list.
 
+`# redundant: <why>` after a package keeps it from being installed by `sync` and `bootstrap`; `mshell packages` shows those
+that are still here. A line `# without: Games, Fonts` in the list of a device leaves out categories of the shared list, as
+`bootstrap` writes it.
+
 `install` leaves alone what is up to date. With `--force` it downloads and installs it again, without the cache of
 pacman. `update --force` downloads the databases again. dotnet tools have no such option, so `--force` only updates them.
 
 They do not ask for confirmation unless given `--confirm`, except for `sync`, which always asks. `mshell --help` has the other
 options.
 
-Install it with `cargo install --path .`. What comes next is in [docs/plan.md](docs/plan.md).
+`install.sh` puts the latest release into `~/.cargo/bin`, or in a clone what it builds there; run it again to update. What comes next is in [docs/plan.md](docs/plan.md).
 
 `cargo test` checks the rules, and the packages with a pacman that only pretends, and `scripts/nested-test.sh` tries them in an invisible niri; that needs weston
 and jq.

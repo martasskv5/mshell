@@ -281,3 +281,40 @@ fn collecting_copies_what_is_new() {
     let (_, text) = device.run(&["collect"]);
     assert_eq!(text, "COPY new -> shared/new\nCOPY zen -> shared/zen\n");
 }
+
+#[test]
+fn init_makes_dotfiles_that_link() {
+    let device = Device::new();
+    assert!(!device.run(&["init"]).0, "never over existing ones");
+    fs::rename(device.path("dotfiles"), device.path("old")).unwrap();
+    device.write(".config/kitty/kitty.conf", "mine");
+    device.write(".config/gh/hosts.yml", "secret");
+    device.write(".zshrc", "mine");
+    assert!(device.run(&["init", "--current", "me/dots"]).0);
+    assert_eq!(device.read("dotfiles/shared/kitty/kitty.conf"), "mine");
+    assert_eq!(device.read("dotfiles/home/.zshrc"), "mine");
+    assert!(!device.path("dotfiles/shared/gh").exists());
+    assert_eq!(device.read("dotfiles/packages/shared.txt"), "bat\nold\n");
+    let config = device.read("dotfiles/.git/config");
+    assert!(config.contains("git@github.com:me/dots.git"), "{config}");
+
+    assert!(device.run(&["link"]).0);
+    assert!(device.path(".config/kitty").is_symlink());
+    assert!(device.path(".zshrc").is_symlink());
+    assert!(!device.path(".gitkeep").exists());
+}
+
+#[test]
+fn packages_shows_what_is_marked() {
+    let device = Device::new();
+    device.write(
+        "dotfiles/packages/shared.txt",
+        "bat # redundant: use less\nvim # redundant: no\n",
+    );
+    let (_, text) = device.run(&["packages"]);
+    assert_eq!(
+        text,
+        "In the lists, but not installed: 0\nInstalled, but in no list: 0\n\
+         Installed, but marked as redundant: 1\n  bat: use less\n"
+    );
+}

@@ -3,6 +3,9 @@
 //! `packages/shared.txt` in the dotfiles is for all devices, `packages/<host>.txt` for one. A package is in
 //! the shared list or in those of devices, not in both. A line `## Name` starts a category; in it the packages
 //! are sorted by name.
+//!
+//! `# redundant: <why>` after a package keeps it from being installed until you decide about it. A line
+//! `# without: Games, Fonts` in the list of a device leaves out these categories of the shared list.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -18,6 +21,7 @@ use crate::{dotfiles::Dotfiles, state};
 const SHARED: &str = "shared";
 /// For new packages without a category, in a list that has some.
 const UNSORTED: &str = "Unsorted";
+const WITHOUT: &str = "# without:";
 
 /// The lines of each list, by the name of its device or `shared`. Comments stay as they are.
 pub struct Lists {
@@ -30,6 +34,12 @@ pub struct Lists {
 
 fn package_of(line: &str) -> &str {
     line.split('#').next().unwrap_or_default().trim()
+}
+
+/// Why it is marked, if it is.
+fn redundancy_of(line: &str) -> Option<&str> {
+    let (_, comment) = line.split_once('#')?;
+    comment.trim().strip_prefix("redundant:").map(str::trim)
 }
 
 fn heading_of(line: &str) -> Option<&str> {
@@ -113,14 +123,87 @@ impl Lists {
         found.find(|name| !name.is_empty()).map(str::to_owned)
     }
 
+    /// The lines of the packages for this device, without the categories it leaves out.
+    fn here(&self) -> impl Iterator<Item = &String> {
+        let without = self.without(&self.host);
+        let mut is_left_out = false;
+        let shared = self.lists[SHARED].iter().filter(move |line| {
+            if let Some(heading) = heading_of(line) {
+                is_left_out = without.contains(&heading);
+            }
+            !is_left_out
+        });
+        let lines = shared.chain(&self.lists[&self.host]);
+        lines.filter(|line| !package_of(line).is_empty())
+    }
+
     /// What this device should have.
     pub fn wanted(&self) -> BTreeSet<String> {
-        [SHARED, &self.host]
-            .iter()
-            .filter_map(|list| self.lists.get(*list))
-            .flat_map(|lines| entries(lines).into_keys())
-            .map(str::to_owned)
+        let lines = self.here().filter(|line| redundancy_of(line).is_none());
+        lines.map(|line| package_of(line).to_owned()).collect()
+    }
+
+    /// The marked packages of this device, and why.
+    pub fn redundant(&self) -> BTreeMap<String, String> {
+        let marked = self.here().filter_map(|line| {
+            Some((package_of(line).to_owned(), redundancy_of(line)?.to_owned()))
+        });
+        marked.collect()
+    }
+
+    /// Everything in the lists that this device uses, also what it leaves out.
+    pub fn listed(&self) -> BTreeSet<String> {
+        let lists = [&self.lists[SHARED], &self.lists[&self.host]];
+        let packages = lists
+            .into_iter()
+            .flat_map(|lines| entries(lines).into_keys());
+        packages.map(str::to_owned).collect()
+    }
+
+    fn without(&self, device: &str) -> Vec<&str> {
+        let lines = self.lists.get(device).into_iter().flatten();
+        let names = lines.filter_map(|line| line.strip_prefix(WITHOUT));
+        let names = names.flat_map(|names| names.split(','));
+        names
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
             .collect()
+    }
+
+    /// Leaves out these categories of the shared list on this device.
+    pub fn set_without(&mut self, categories: &[String]) {
+        let lines = self.lists.entry(self.host.clone()).or_default();
+        lines.retain(|line| !line.starts_with(WITHOUT));
+        if !categories.is_empty() {
+            let at = lines.iter().position(|line| !line.starts_with("# "));
+            let line = format!("{WITHOUT} {}", categories.join(", "));
+            lines.insert(at.unwrap_or(lines.len()), line);
+        }
+    }
+
+    /// The categories of the shared list in their order, with the number of packages, and whether this device
+    /// takes them.
+    pub fn shared_categories(&self) -> Vec<(String, usize, bool)> {
+        let without = self.without(&self.host);
+        let entries = entries(&self.lists[SHARED]);
+        let names = self.lists[SHARED]
+            .iter()
+            .filter_map(|line| heading_of(line));
+        names
+            .map(|name| {
+                let count = entries
+                    .values()
+                    .filter(|category| **category == name)
+                    .count();
+                (name.to_owned(), count, !without.contains(&name))
+            })
+            .collect()
+    }
+
+    /// Whether the device gets this package from the shared list.
+    fn is_shared_with(&self, device: &str, package: &str) -> bool {
+        self.category_in(SHARED, package)
+            .is_some_and(|category| !self.without(device).contains(&category))
     }
 
     fn insert(&mut self, list: &str, package: &str, category: Option<&str>) {
@@ -171,7 +254,7 @@ impl Lists {
     /// Without a category it stays in the one it has.
     pub fn add(&mut self, packages: &[String], shared: bool, category: Option<&str>) {
         for package in packages {
-            let list = if shared || self.has(SHARED, package) {
+            let list = if shared || self.is_shared_with(&self.host, package) {
                 SHARED.to_owned()
             } else {
                 self.host.clone()
@@ -194,8 +277,10 @@ impl Lists {
         for package in packages {
             if self.has(SHARED, package) {
                 let category = self.known_category(package);
+                let mut devices = self.devices();
+                devices.retain(|device| self.is_shared_with(device, package));
                 self.drop_from(SHARED, package);
-                for device in self.devices() {
+                for device in devices {
                     self.insert(&device, package, category.as_deref());
                 }
             }
@@ -223,6 +308,10 @@ impl Lists {
             let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
             state::replace(&path, text.as_bytes())?;
             let (old, new) = (entries(old), entries(lines));
+            if old == new {
+                println!("packages/{name}.txt changed");
+                continue;
+            }
             let added = new
                 .iter()
                 .filter(|(p, category)| old.get(*p) != Some(category));
@@ -304,6 +393,31 @@ mod tests {
         assert_eq!(all(&lists)[1], expected);
         lists.add(&["gimp".into()], true, None);
         assert_eq!(all(&lists)[0], "## Fonts  ## Apps gimp");
+    }
+
+    #[test]
+    fn a_device_can_leave_out_categories() {
+        let shared = ["## Games", "steam", "## CLI", "bat # redundant: eza", "eza"];
+        let mut lists = lists(&shared, &["# mine", "zed"], &[]);
+        lists.set_without(&["Games".into()]);
+        assert_eq!(lists.lists["here"], ["# mine", "# without: Games", "zed"]);
+        assert_eq!(lists.wanted(), ["eza".to_owned(), "zed".to_owned()].into());
+        assert_eq!(
+            lists.redundant(),
+            [("bat".to_owned(), "eza".to_owned())].into()
+        );
+        let categories = [("Games".to_owned(), 1, false), ("CLI".to_owned(), 2, true)];
+        assert_eq!(lists.shared_categories(), categories);
+        // Installed alone, it is wanted here after all.
+        lists.add(&["steam".into()], false, None);
+        assert!(lists.wanted().contains("steam"));
+        assert_eq!(lists.lists[SHARED], shared);
+        // Only those who had it from there get it.
+        lists.remove_here(&["steam".to_owned()].into());
+        assert_eq!(all(&lists)[2], "## Games steam");
+        assert!(!lists.wanted().contains("steam"));
+        lists.set_without(&[]);
+        assert!(lists.lists["here"].starts_with(&["# mine".to_owned(), "zed".to_owned()]));
     }
 
     #[test]

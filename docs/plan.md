@@ -97,6 +97,9 @@ screen is locked.
 6. **`link`, `collect`, `install`, `update`, `remove`, `packages`**, done. These came from `link.sh`, `collect.sh`,
    `packages/source.py` (for decman) and the shell functions `i`, `u` and `r` of the dotfiles. The dotfiles keep only
    data: `mshell.json` and `packages/*.txt`.
+7. **`bootstrap`, `init`**, done. A fresh Arch becomes this desktop, or a desktop becomes new dotfiles. All questions come
+   first. A step that fails is noted and the next one goes on, because a half finished desktop with a list of what
+   is missing is worth more than an error; it can run again.
 
 ## Step 3: menus
 

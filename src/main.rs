@@ -1,6 +1,7 @@
 //! Commands for key bindings of niri, and for the packages and dotfiles behind it. Each run does one thing
 //! and ends.
 
+mod bootstrap;
 mod dotfiles;
 mod dropdown;
 mod kill;
@@ -40,10 +41,14 @@ Usage: mshell <command>
   collect [go]                Show which configuration is not in the dotfiles yet, or copy it there
   {packages}
 
+  {bootstrap}
+
   --help, --version";
 
 fn usage() -> String {
-    USAGE.replace("{packages}", packages::USAGE)
+    USAGE
+        .replace("  {packages}", packages::USAGE)
+        .replace("  {bootstrap}", bootstrap::USAGE)
 }
 
 fn main() -> ExitCode {
@@ -79,6 +84,8 @@ fn run(args: &[&str]) -> Result<()> {
         ["collect", "go"] => Dotfiles::open()?.collect(true),
         [command @ ("install" | "update" | "remove"), args @ ..] => packages::run(command, args),
         ["packages", args @ ..] => packages::packages(args),
+        ["bootstrap", args @ ..] => bootstrap::run(args),
+        ["init", args @ ..] => bootstrap::init(args),
         ["--help" | "-h"] => {
             println!("{}", usage());
             Ok(())
