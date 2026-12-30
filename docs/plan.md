@@ -62,7 +62,7 @@ Two things to know:
 
 - One binary, no daemon. Each key press starts it, it asks niri, acts and ends.
 - [`niri-ipc`](https://crates.io/crates/niri-ipc) talks to niri over its socket, without `niri msg` and `jq`.
-  Its version follows niri's: use `=26.4.0` for the installed 26.04, and raise it together with niri.
+  Its version follows niri's: it is `=26.12.0`, which also works with niri 26.04.
 - State belongs in `$XDG_RUNTIME_DIR/mshell/`, so that it is gone after a logout. Nothing in `/tmp`.
 - Errors become a notification, because nobody sees the output of a key binding.
 - GPL-3.0-or-later, like mlock and the dotfiles. Port by behaviour, not line by line.
@@ -84,7 +84,7 @@ screen is locked.
    Size and position come from a window rule in KDL.
 3. **`lock`**, done. `Lock.sh` as it is, but it always asks the compositor instead of trusting the list of processes, including hyprlock as the fallback. swayidle depends on the promise that
    it returns only once the screen is locked, so test sleep and wake before switching over.
-4. **`toggle`**. niri has no command for this, but it reloads its configuration within about half a second
+4. **`toggle`**, done. niri has no command for this, but it reloads its configuration within about half a second
    when a file changes. So `mshell` rewrites a small file that `config.kdl` includes last:
    `include optional=true "~/.local/state/mshell/toggle.kdl"`. Tried in a nested niri 26.04:
    - `animations { off; }` turns them off and an empty file brings everything back, with the durations.
@@ -92,7 +92,11 @@ screen is locked.
    - `touchpad { off; }` replaces the whole touchpad section, by the documentation. Harmless while it is off,
      but not seen in action, because a nested niri has no touchpad.
    - Write a new file and rename it over the old one, so that niri never reads half of it.
-5. **`kill`**. The end of the list, because `Mod+Q` already closes windows properly.
+5. **`kill`**, done. It refuses X11 windows, because niri only knows the process of all of them. The end of the list, because `Mod+Q` already closes windows properly.
+
+6. **`link`, `collect`, `install`, `update`, `remove`, `packages`**, done. These came from `link.sh`, `collect.sh`,
+   `packages/source.py` (for decman) and the shell functions `i`, `u` and `r` of the dotfiles. The dotfiles keep only
+   data: `mshell.json` and `packages/*.txt`.
 
 ## Step 3: menus
 
@@ -116,7 +120,7 @@ These stay outside `mshell`: they are panels, so they belong in `noctalia-plugin
 1. **Several monitors while locked:** `LockScreen.sh` turned the other monitors off. mlock covers all of them,
    and `Mod+L` has not used that script since. Suggestion: drop it, and `RestoreExternalOutputs.sh` with it.
 2. **Game mode:** what should it do? Suggestion: no animations, no notifications
-   (`notification-dnd-set`), the performance profile, and no wallpaper daemon.
+   (`notification-dnd-set`), the performance profile, and no wallpaper daemon. Built like this.
 3. **Dropdown terminal:** kitty, as bound today, or Ghostty?
 4. **Weather scripts:** only `LockScreen.sh` still uses them. Suggestion: drop them together.
 5. **Where it lives:** its own public repository, or a folder in the dotfiles? Suggestion: its own, because

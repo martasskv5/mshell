@@ -1,10 +1,18 @@
-//! Commands for key bindings of niri. Each run does one thing and ends.
+//! Commands for key bindings of niri, and for the packages and dotfiles behind it. Each run does one thing
+//! and ends.
 
+mod dotfiles;
 mod dropdown;
+mod kill;
+mod lists;
 mod lock;
 mod niri;
+mod packages;
+mod process;
 mod snap;
 mod state;
+mod toggle;
+mod tools;
 
 use std::{
     io::{IsTerminal, stderr},
@@ -12,6 +20,8 @@ use std::{
 };
 
 use anyhow::{Result, bail};
+
+use crate::dotfiles::Dotfiles;
 
 const USAGE: &str = "\
 Usage: mshell <command>
@@ -22,7 +32,19 @@ Usage: mshell <command>
   dropdown <terminal> [args]  Bring up a terminal of its own, or put it away if it has the focus
   lock                        Lock the screen, and return once it is locked
   lock status                 Succeed if it is locked
+  toggle <touchpad|game>      Switch the touchpad, or game mode: no animations, notifications or wallpaper, and
+                              the performance profile
+  kill                        End the program of the focused window
+
+  link                        Link the dotfiles to where the programs look for them
+  collect [go]                Show which configuration is not in the dotfiles yet, or copy it there
+  {packages}
+
   --help, --version";
+
+fn usage() -> String {
+    USAGE.replace("{packages}", packages::USAGE)
+}
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -50,14 +72,21 @@ fn run(args: &[&str]) -> Result<()> {
         ["lock"] => lock::run(),
         // Only the exit status, because it is asked every time the user is idle.
         ["lock", "status"] => exit(i32::from(!lock::is_locked()?)),
+        ["toggle", what] => toggle::run(what),
+        ["kill"] => kill::run(),
+        ["link"] => Dotfiles::open()?.link(),
+        ["collect"] => Dotfiles::open()?.collect(false),
+        ["collect", "go"] => Dotfiles::open()?.collect(true),
+        [command @ ("install" | "update" | "remove"), args @ ..] => packages::run(command, args),
+        ["packages", args @ ..] => packages::packages(args),
         ["--help" | "-h"] => {
-            println!("{USAGE}");
+            println!("{}", usage());
             Ok(())
         }
         ["--version" | "-V"] => {
             println!("mshell {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => bail!("unknown command\n{USAGE}"),
+        _ => bail!("unknown command\n{}", usage()),
     }
 }

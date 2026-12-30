@@ -1,7 +1,8 @@
 # mshell
 
 The parts of a [niri](https://github.com/niri-wm/niri) desktop that would otherwise be shell scripts, as one
-small program for key bindings. No daemon. Needs niri 26.04.
+small program for key bindings, and for the dotfiles and packages behind it. No daemon. Made for niri 26.12, and also
+works with 26.04.
 
 ```kdl
 binds {
@@ -11,6 +12,9 @@ binds {
     Mod+Down  { spawn "mshell" "snap" "down"; }
     Mod+Shift+Return { spawn "mshell" "dropdown" "kitty"; }
     Mod+L     { spawn "mshell" "lock"; }
+    Mod+Shift+G { spawn "mshell" "toggle" "game"; }
+    XF86TouchpadToggle { spawn "mshell" "toggle" "touchpad"; }
+    Mod+Shift+Q { spawn "mshell" "kill"; }
 }
 ```
 
@@ -21,6 +25,9 @@ binds {
 | `mshell dropdown <terminal> [args]` | Brings up a terminal of its own, or puts it away if it has the focus |
 | `mshell lock` | Locks the screen with [mlock](https://github.com/martasskv5/mlock), or else hyprlock, and returns once it is locked |
 | `mshell lock status` | Succeeds if it is locked |
+| `mshell toggle touchpad` | Switches the touchpad off, or on again |
+| `mshell toggle game` | Game mode: no animations, notifications or wallpaper daemon, and the performance profile. Pressed again, brings back what was before |
+| `mshell kill` | Ends the program of the focused window |
 
 The dropdown terminal can be kitty, Alacritty, foot or Ghostty (the last two are not tested). Its size and place come from a
 window rule:
@@ -37,9 +44,64 @@ window-rule {
 
 niri cannot hide windows, so the terminal waits on the last workspace while it is put away.
 
+`toggle` writes to a small file, which `config.kdl` has to include as its last line:
+
+```kdl
+include optional=true "~/.local/state/mshell/toggle.kdl"
+```
+
+Game mode uses Noctalia, power-profiles-daemon and awww, and leaves out what is missing.
+
+## Dotfiles
+
+They are in `~/dotfiles`, or where `MSHELL_DOTFILES` points to.
+
+| Command | |
+| --- | --- |
+| `mshell link` | Links `shared/*` and `hosts/<hostname>/apps/*` into `~/.config`, the systemd units, and `home/.*` into the home folder. What is in the way is kept as `*.bak.<time>` |
+| `mshell collect` | Shows what `~/.config` has and the dotfiles do not. `mshell collect go` copies it |
+
+`mshell.json` in the dotfiles sets what `collect` does:
+
+```json
+{
+  "main_host": "desktop",
+  "merge_by_hand": ["niri"],
+  "collect_skip": ["discord", "*chrom*"]
+}
+```
+
+From the main host it copies to `shared`, from others to `hosts/<hostname>/apps`.
+
+## Packages
+
+For Arch, with pacman and yay. `packages/shared.txt` in the dotfiles lists what all devices have, and
+`packages/<hostname>.txt` what only one has.
+
+| Command | |
+| --- | --- |
+| `mshell install <package>...` | Installs from the repositories, or else the AUR, and adds to the list of this device. With `--shared` to that of all |
+| `mshell update` | Updates both. With `--tools` also those from uv, pnpm, cargo and dotnet, to their latest versions |
+| `mshell remove <package>...` | Removes, also from the list. If it was shared, the other devices keep it in their own lists. With `--shared` it leaves all lists |
+| `mshell packages` | Shows what is missing here, and what is in no list |
+| `mshell packages sync` | Installs what is missing. With `--remove` also removes what is in no list |
+
+Tools from uv, pnpm, cargo and dotnet are in the same lists, with a prefix: `mshell install uv:ruff`,
+`mshell remove pnpm:@angular/cli`. Those built from a local folder or a repository are left out. sudo asks for the password once, at the start, and stays valid until the end.
+
+A line `## CLI tools` in a list starts a category. `mshell install --category cli bat` puts a package there, also one that
+is installed already; the start of the name is enough. Without it a package goes where another list has it, or else under
+`## Unsorted`. For a new category, write its line in a list.
+
+`install` leaves alone what is up to date. With `--force` it downloads and installs it again, without the cache of
+pacman. `update --force` downloads the databases again. dotnet tools have no such option, so `--force` only updates them.
+
+They do not ask for confirmation unless given `--confirm`, except for `sync`, which always asks. `mshell --help` has the other
+options.
+
 Install it with `cargo install --path .`. What comes next is in [docs/plan.md](docs/plan.md).
 
-`cargo test` checks the rules, and `scripts/nested-test.sh` tries them in an invisible niri; that needs weston
+`cargo test` checks the rules, and the packages with a pacman that only pretends, and `scripts/nested-test.sh` tries them in an invisible niri; that needs weston
 and jq.
 
 License: GPL-3.0-or-later

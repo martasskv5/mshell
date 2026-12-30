@@ -1,9 +1,8 @@
 //! Locks the screen with mlock, or with hyprlock where mlock is missing or cannot lock.
 
 use std::{
-    fs::{self, File},
-    os::unix::{fs::MetadataExt, process::CommandExt},
-    path::Path,
+    fs::File,
+    os::unix::process::CommandExt,
     process::{Command, Stdio},
     thread,
     time::Duration,
@@ -11,7 +10,10 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 
-use crate::state;
+use crate::{
+    process::{self, Process},
+    state,
+};
 
 /// Returns once the screen is locked, because `swayidle -w` holds back the sleep until then.
 pub fn run() -> Result<()> {
@@ -49,36 +51,22 @@ pub fn run() -> Result<()> {
 
 /// Whether a lockscreen of this user runs.
 pub fn is_locked() -> Result<bool> {
-    let user = fs::metadata("/proc/self")?.uid();
-    has_locker(Path::new("/proc"), user)
+    Ok(process::own()?.any(|process| is_locker(&process)))
 }
 
-fn has_locker(proc: &Path, user: u32) -> Result<bool> {
-    let processes = fs::read_dir(proc).with_context(|| proc.display().to_string())?;
-    Ok(processes.flatten().any(|process| {
-        // Any of them may end meanwhile.
-        let read = |file| fs::read(process.path().join(file)).unwrap_or_default();
-        let is_lock = match read("comm").trim_ascii_end() {
-            b"hyprlock" => true,
-            // Not its preview or greeter.
-            b"mlock" => read("cmdline")
-                .split(|b| *b == 0)
-                .any(|arg| arg == b"--lock"),
-            _ => false,
-        };
-        // Not the owner of the folder: that is root, because mlock protects its memory.
-        is_lock && real_user(&read("status")) == Some(user)
-    }))
-}
-
-fn real_user(status: &[u8]) -> Option<u32> {
-    let status = str::from_utf8(status).ok()?;
-    let line = status.lines().find_map(|line| line.strip_prefix("Uid:"))?;
-    line.split_whitespace().next()?.parse().ok()
+fn is_locker(process: &Process) -> bool {
+    match process.name().as_str() {
+        "hyprlock" => true,
+        // Not its preview or greeter.
+        "mlock" => process.command_line().iter().any(|arg| arg == "--lock"),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]
@@ -91,7 +79,9 @@ mod tests {
             fs::write(process.join("cmdline"), cmdline).unwrap();
             let status = format!("Name:\t{comm}\nUid:\t{user}\t0\t0\t0\n");
             fs::write(process.join("status"), status).unwrap();
-            has_locker(proc.path(), 1000).unwrap()
+            process::of(proc.path(), 1000)
+                .unwrap()
+                .any(|process| is_locker(&process))
         };
         assert!(check(
             "mlock",

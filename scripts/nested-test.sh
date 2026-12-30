@@ -35,7 +35,8 @@ window-rule {
     default-column-width { proportion 0.65; }
     default-window-height { proportion 0.65; }
     default-floating-position x=0 y=60 relative-to="top"
-}' >"$dir/config.kdl"
+}
+include optional=true "'"$dir"'/.local/state/mshell/toggle.kdl"' >"$dir/config.kdl"
 WAYLAND_DISPLAY=$dir/parent niri -c "$dir/config.kdl" >"$dir/log" 2>&1 &
 pids="$! $pids"
 wait_for 'ls "$dir"/niri.*.sock >/dev/null 2>&1'
@@ -100,6 +101,33 @@ for command in "kitty --config=NONE -o confirm_os_window_close=0" "alacritty"; d
     # Until it may start again.
     rm "$dir/mshell/dropdown"
 done
+
+# These would reach the running session.
+mkdir "$dir/bin"
+for command in noctalia powerprofilesctl awww notify-send; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\ncase $* in *status) echo off ;; get) echo balanced ;; esac\n' \
+        "$command" "$dir" >"$dir/bin/$command"
+    chmod +x "$dir/bin/$command"
+done
+toggle() { HOME=$dir PATH=$dir/bin:$PATH "$mshell" toggle "$1"; }
+switched() {
+    grep -E '^(input|animations)' "$dir/.local/state/mshell/toggle.kdl" | cut -d ' ' -f 1 | tr '\n' ' '
+    niri validate -c "$dir/config.kdl" 2>/dev/null || echo invalid
+}
+toggle touchpad; [ "$(switched)" = "input " ]
+toggle game; [ "$(switched)" = "input animations " ]
+toggle touchpad; [ "$(switched)" = "animations " ]
+grep -q 'notification-dnd-set on' "$dir/calls"
+grep -q 'powerprofilesctl set performance' "$dir/calls"
+toggle game; [ "$(switched)" = "" ]
+grep -q 'notification-dnd-set off' "$dir/calls"
+grep -q 'powerprofilesctl set balanced' "$dir/calls"
+
+weston-terminal >/dev/null 2>&1 &
+pids="$! $pids"
+wait_for '[ "$(windows length)" = 3 ]'
+"$mshell" kill
+wait_for '[ "$(windows length)" = 2 ]'
 
 time_of() {
     start=$(date +%s%N)

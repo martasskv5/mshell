@@ -8,10 +8,11 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 anyhow = "1"
-# Follows the version of niri, and only that one is certain to understand it.
-niri-ipc = "=26.4.0"
+# Follows the version of niri. After raising it, run scripts/nested-test.sh with the oldest niri in use, too.
+niri-ipc = "=26.12.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+signal-hook = "0.4.7"
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,6 +1,9 @@
 //! What a command remembers for its next run, until the end of the session.
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use serde::{Serialize, de::DeserializeOwned};
@@ -19,9 +22,14 @@ pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
 }
 
 pub fn save<T: Serialize>(name: &str, value: &T) -> Result<()> {
-    let path = path(name)?;
-    // Renamed, so that two quick key presses never see half a file.
-    let new = path.with_extension(std::process::id().to_string());
-    fs::write(&new, serde_json::to_vec(value)?).with_context(|| new.display().to_string())?;
-    fs::rename(&new, &path).with_context(|| path.display().to_string())
+    replace(&path(name)?, &serde_json::to_vec(value)?)
+}
+
+/// Renamed, so that nobody ever sees half a file: neither niri nor another quick key press.
+pub fn replace(path: &Path, content: &[u8]) -> Result<()> {
+    let mut new = path.as_os_str().to_owned();
+    new.push(format!(".{}", std::process::id()));
+    let new = PathBuf::from(new);
+    fs::write(&new, content).with_context(|| new.display().to_string())?;
+    fs::rename(&new, path).with_context(|| path.display().to_string())
 }

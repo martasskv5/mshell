@@ -134,9 +134,9 @@ fn plan(
         change: SizeChange::SetProportion(50.0),
     });
     actions.push(if direction == Direction::Left {
-        Action::MoveColumnLeft {}
+        Action::MoveColumnLeft { focus: true }
     } else {
-        Action::MoveColumnRight {}
+        Action::MoveColumnRight { focus: true }
     });
     (actions, Some(snapped))
 }

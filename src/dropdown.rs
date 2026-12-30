@@ -34,7 +34,21 @@ pub fn run(command: &[&str]) -> Result<()> {
     }
     state::save(STATE, &now)?;
     // By niri, so that it outlives this program and gets the environment of the session.
+    let command = without_token(command);
     niri.act(Action::Spawn { command })
+}
+
+/// niri gives each program a token with which it may take the focus. A new window has the focus anyway, but
+/// kitty uses the token a moment later, and so came back into focus if it had been put away by then.
+fn without_token(command: Vec<String>) -> Vec<String> {
+    let env = [
+        "env",
+        "-u",
+        "XDG_ACTIVATION_TOKEN",
+        "-u",
+        "DESKTOP_STARTUP_ID",
+    ];
+    env.map(str::to_owned).into_iter().chain(command).collect()
 }
 
 /// Adds the option that sets the app id.
