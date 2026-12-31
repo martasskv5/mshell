@@ -151,7 +151,14 @@ fn install(options: &Options, mut lists: Option<Lists>) -> Result<()> {
     let (from_repos, from_aur) = match options.manager {
         Some(Manager::Pacman) => (wanted, vec![]),
         Some(Manager::Yay) => (vec![], wanted),
-        None => wanted.into_iter().partition(|name| is_in_repos(name)),
+        None if wanted.is_empty() => (vec![], vec![]),
+        None => {
+            // Asking for each one takes pacman a quarter of a second. Only groups and such are not in there.
+            let all = query(&["-Slq"]).unwrap_or_default();
+            wanted
+                .into_iter()
+                .partition(|name| all.contains(*name) || is_in_repos(name))
+        }
     };
     for (manager, packages) in [(Manager::Pacman, from_repos), (Manager::Yay, from_aur)] {
         if packages.is_empty() {
@@ -603,6 +610,7 @@ fn without_repo(package: &str) -> &str {
 /// The packages behind those names, which can also be groups or what a package provides.
 fn installed_names(names: &[&str]) -> Result<Vec<String>> {
     let mut packages = Vec::new();
+    let installed = query(&["-Qq"])?;
     for name in names {
         if let Some((tool, tool_name)) = Tool::parse(name) {
             if tool.has(tool_name)? {
@@ -613,6 +621,10 @@ fn installed_names(names: &[&str]) -> Result<Vec<String>> {
             continue;
         }
         let name = without_repo(name);
+        if installed.contains(name) {
+            packages.push(name.to_owned());
+            continue;
+        }
         let (mut worked, mut text) = pacman(&["-Qq", "--", name])?;
         if !worked {
             (worked, text) = pacman(&["-Qqg", "--", name])?;
