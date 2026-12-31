@@ -28,7 +28,7 @@ binds {
 | `mshell toggle touchpad` | Switches the touchpad off, or on again |
 | `mshell toggle game` | Game mode: no animations, notifications or wallpaper daemon, and the performance profile. Pressed again, brings back what was before |
 | `mshell kill` | Ends the program of the focused window |
-| `mshell keyboard` | Shows or changes the light of a Dark Project ALU87A keyboard, see [below](#keyboard) |
+| `mshell keyboard` | Shows or changes the light of a Dark Project ALU87A keyboard or an ASUS laptop, see [below](#keyboard) |
 
 The dropdown terminal can be kitty, Alacritty, foot or Ghostty (the last two are not tested). Its size and place come from a
 window rule:
@@ -55,30 +55,36 @@ Game mode uses Noctalia, power-profiles-daemon and awww, and leaves out what is 
 
 ## Keyboard
 
-For the light of the Dark Project ALU87A (Midnight, ANSI, `342d:e40f`). Others by them speak another protocol.
+For the light of the Dark Project ALU87A (Midnight, ANSI, `342d:e40f`) and of ASUS laptops, ROG and TUF. If both are
+there, the ALU87A.
 
 ```sh
 mshell keyboard                            # what it does now
 mshell keyboard solid ff8800
-mshell keyboard wave rainbow --speed 4 --direction left
+mshell keyboard wave rainbow --speed 4
 mshell keyboard blue --brightness 2        # the effect stays
 mshell keyboard off                        # and on
 ```
 
 | Effects | |
 | --- | --- |
-| By themselves | `solid`, `breathing`, `wave`, `spiral`, `cycle`, `random`, `star`, `river`, `sine`, `rain` |
-| When you type | `trigger`, `ripples`, `discharge`, and `footprint`: all is lit, and pressed keys go dark for a moment |
+| Both | `solid`, `breathing`, `wave`, `cycle`, `star`, `rain`, `ripples` |
+| ALU87A | `spiral`, `random`, `river`, `sine`, and when you type `trigger`, `discharge` and `footprint`: all is lit, and pressed keys go dark for a moment |
+| ASUS | `pulse`, `highlight`, `laser`, `comet`, `flash`. Each model has only some; the error for a wrong one names them |
 
-What is not named stays as it is. `spiral`, `cycle`, `random` and `star` are always in all colors, so a color alone
-changes them to `solid`. The brightness goes from 0 to 4 and the speed from 1 to 5; each effect remembers its own.
-`on` after `off` is full brightness. The keyboard keeps all of it in the profile that is in use, also without mshell.
+What is not named stays as it is. Effects that are always in all colors, like `cycle`, change to `solid` if you name
+only a color. The brightness goes from 0 to 4 and the speed from 1 to 5. `on` after `off` is full brightness.
 
-It needs access to the keyboard, by `/etc/udev/rules.d/70-darkproject.rules`. Plug it in again after that:
+**ALU87A:** it keeps all of it in the profile that is in use, also without mshell. Others by Dark Project speak another
+protocol. It needs access to the keyboard, by `/etc/udev/rules.d/70-darkproject.rules`. Plug it in again after that:
 
 ```
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="342d", ATTRS{idProduct}=="e40f", TAG+="uaccess"
 ```
+
+**ASUS:** it needs [asusctl](https://asus-linux.org) with its service `asusd`. There are only three levels of
+brightness and speed, so mshell takes the nearest. TUF laptops have no direction, and with asusctl 6.5.0 their speed
+probably stays the same: it sends numbers that the driver does not know. Not tried on a real one yet.
 
 ## Dotfiles
 

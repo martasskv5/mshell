@@ -20,7 +20,11 @@ mshell keyboard breathing 625a9a --speed 2
 - The output is in the words that set it, so it can be kept and given back as arguments.
 - It needs about 0.2 seconds to read and 0.3 to write. It writes only if something changes, and quick calls wait for
   each other.
-- Effects, colors and options: `mshell keyboard --help`. Rules and names are in `src/keyboard.rs`.
+- Effects, colors and options: `mshell keyboard --help`. Rules and names are in `src/keyboard.rs`
+  and `src/keyboard/`.
+- The same command works for the ALU87A of pc995-btw and the ASUS laptop nb995-btw. They share `solid`, `breathing`,
+  `wave`, `cycle`, `star`, `rain` and `ripples`, but the TUF laptop has only `solid`, `breathing`, `cycle`, `pulse`
+  and mostly `wave`. For an effect that is missing, mshell gives an error with the names it has.
 
 ## Where it belongs
 
@@ -55,15 +59,27 @@ niri are reloaded. All of these pass through it: a theme, a wallpaper, a random 
 - **`mshell` is not in the `PATH` of Noctalia.** Call `noctalia.expandPath("~/.cargo/bin/mshell")`.
 - **The installed mshell can be too old** for `keyboard`. Run `sh install.sh` in this repository, or make a release
   for the other devices.
-- **Errors become notifications.** Without a terminal, mshell shows each error on the desktop, also "no Dark Project
-  ALU87A here". On the laptop that would be one with every wallpaper, so check the switch before calling, not the
-  exit status after it.
+- **Errors become notifications.** Without a terminal, mshell shows each error on the desktop, also "no keyboard
+  here that mshell knows". On a device without one that would be one with every wallpaper, so check the switch before
+  calling, not the exit status after it.
+- **Themes are shared, effects are not.** The palettes are the same on all devices. So offer only the effects that
+  both have, `solid`, `breathing`, `cycle` and `wave`, or store the effect per device and only the color per theme.
 - **A color switches the light on.** If it is off, a new color or effect sets full brightness. So ask with
   `mshell keyboard` first, and leave the keyboard alone if the output has `--brightness 0`.
-- **A color alone can change the effect.** `spiral`, `cycle`, `random` and `star` have no color, so mshell goes to
-  `solid`. Naming one of them together with a color is an error; for these, call it without the color.
+- **A color alone can change the effect.** `spiral`, `cycle`, `random` and `star` have no color on the ALU87A, and `wave`
+  and `cycle` none on ASUS, so mshell goes to `solid`. Naming one of them together with a color is an error; for these, call it without the color.
 - **The profile matters.** The keyboard stores the light in the profile that is in use.
 - Use `noctalia.runAsync` with a list of arguments, not a shell string, because the values come from a file.
+
+## For the laptop
+
+The first version of `wallpaper-select/lib/keyboard.luau` knows only the ALU87A. Before the switch is turned on for an
+ASUS laptop:
+
+- A theme with `wave` and a color is an error there, because `wave` has no color. An effect that the laptop does not
+  have is one, too. Each would be a notification with every wallpaper.
+- So fall back to the color alone if the effect does not fit. Which keyboard it is shows
+  `/sys/class/leds/asus::kbd_backlight`; an ALU87A that is plugged in still comes first.
 
 ## Done when
 

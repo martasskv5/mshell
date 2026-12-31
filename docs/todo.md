@@ -16,7 +16,7 @@ State of 2026-12-30. The reasons and the design are in [plan.md](plan.md); this 
 | `mshell install`, `update`, `remove`     | functions `i`, `u`, `r`        |                      |
 | `mshell packages [sync]`                 | `packages/source.py`, decman   |                      |
 | `mshell bootstrap`, `init`               |                                |                      |
-| `mshell keyboard`                        | software.darkproject.eu        |                      |
+| `mshell keyboard`                        | the web app of Dark Project    |                      |
 
 - niri 26.12: the build for it passes the nested test with both 26.12 and 26.04.
 - Dropdown focus: kitty used its activation token late and took the focus back, on 26.04 too. It no longer gets one.
@@ -46,6 +46,7 @@ it they do nothing, **`Mod+L`** included.
 
 - [ ] Run `install.sh` of the latest release there before pulling the dotfiles, and install `mlock`.
 - [ ] `mshell toggle touchpad`; a nested niri has no touchpad.
+- [ ] `mshell keyboard`: effects, colors, brightness, `off` and `on`, and whether the speed changes anything.
 - [ ] The keyboard backlight keys: `noctalia msg keyboard-backlight-up`, `keyboard-backlight-down`.
 - [ ] `mshell packages`, to see whether its list is still right. Its tools from uv, pnpm, cargo and dotnet are not listed yet.
 
