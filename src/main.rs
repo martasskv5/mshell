@@ -4,6 +4,7 @@
 mod bootstrap;
 mod dotfiles;
 mod dropdown;
+mod keyboard;
 mod kill;
 mod lists;
 mod lock;
@@ -36,6 +37,7 @@ Usage: mshell <command>
   toggle <touchpad|game>      Switch the touchpad, or game mode: no animations, notifications or wallpaper, and
                               the performance profile
   kill                        End the program of the focused window
+  {keyboard}
 
   link                        Link the dotfiles to where the programs look for them
   collect [go]                Show which configuration is not in the dotfiles yet, or copy it there
@@ -47,8 +49,9 @@ Usage: mshell <command>
 
 fn usage() -> String {
     USAGE
-        .replace("  {packages}", packages::USAGE)
-        .replace("  {bootstrap}", bootstrap::USAGE)
+        .replace("{keyboard}", keyboard::USAGE)
+        .replace("{packages}", packages::USAGE)
+        .replace("{bootstrap}", bootstrap::USAGE)
 }
 
 fn main() -> ExitCode {
@@ -79,6 +82,7 @@ fn run(args: &[&str]) -> Result<()> {
         ["lock", "status"] => exit(i32::from(!lock::is_locked()?)),
         ["toggle", what] => toggle::run(what),
         ["kill"] => kill::run(),
+        ["keyboard", args @ ..] => keyboard::run(args),
         ["link"] => Dotfiles::open()?.link(),
         ["collect"] => Dotfiles::open()?.collect(false),
         ["collect", "go"] => Dotfiles::open()?.collect(true),

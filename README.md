@@ -28,6 +28,7 @@ binds {
 | `mshell toggle touchpad` | Switches the touchpad off, or on again |
 | `mshell toggle game` | Game mode: no animations, notifications or wallpaper daemon, and the performance profile. Pressed again, brings back what was before |
 | `mshell kill` | Ends the program of the focused window |
+| `mshell keyboard` | Shows or changes the light of a Dark Project ALU87A keyboard, see [below](#keyboard) |
 
 The dropdown terminal can be kitty, Alacritty, foot or Ghostty (the last two are not tested). Its size and place come from a
 window rule:
@@ -51,6 +52,33 @@ include optional=true "~/.local/state/mshell/toggle.kdl"
 ```
 
 Game mode uses Noctalia, power-profiles-daemon and awww, and leaves out what is missing.
+
+## Keyboard
+
+For the light of the Dark Project ALU87A (Midnight, ANSI, `342d:e40f`). Others by them speak another protocol.
+
+```sh
+mshell keyboard                            # what it does now
+mshell keyboard solid ff8800
+mshell keyboard wave rainbow --speed 4 --direction left
+mshell keyboard blue --brightness 2        # the effect stays
+mshell keyboard off                        # and on
+```
+
+| Effects | |
+| --- | --- |
+| By themselves | `solid`, `breathing`, `wave`, `spiral`, `cycle`, `random`, `star`, `river`, `sine`, `rain` |
+| When you type | `trigger`, `ripples`, `discharge`, and `footprint`: all is lit, and pressed keys go dark for a moment |
+
+What is not named stays as it is. `spiral`, `cycle`, `random` and `star` are always in all colors, so a color alone
+changes them to `solid`. The brightness goes from 0 to 4 and the speed from 1 to 5; each effect remembers its own.
+`on` after `off` is full brightness. The keyboard keeps all of it in the profile that is in use, also without mshell.
+
+It needs access to the keyboard, by `/etc/udev/rules.d/70-darkproject.rules`. Plug it in again after that:
+
+```
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="342d", ATTRS{idProduct}=="e40f", TAG+="uaccess"
+```
 
 ## Dotfiles
 

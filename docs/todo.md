@@ -16,6 +16,7 @@ State of 2026-12-30. The reasons and the design are in [plan.md](plan.md); this 
 | `mshell install`, `update`, `remove`     | functions `i`, `u`, `r`        |                      |
 | `mshell packages [sync]`                 | `packages/source.py`, decman   |                      |
 | `mshell bootstrap`, `init`               |                                |                      |
+| `mshell keyboard`                        | software.darkproject.eu        |                      |
 
 - niri 26.12: the build for it passes the nested test with both 26.12 and 26.04.
 - Dropdown focus: kitty used its activation token late and took the focus back, on 26.04 too. It no longer gets one.
@@ -50,6 +51,7 @@ it they do nothing, **`Mod+L`** included.
 
 ## Then
 
+- [ ] Let the keyboard follow the theme, in the Noctalia plugins: [keyboard-theme.md](keyboard-theme.md).
 - [ ] Try `mshell bootstrap` on a real new device. In a VM with a minimal Arch it works up to the desktop, login and lock
       included. Not tried: drivers of real graphics cards, and cloning over ssh.
 - [ ] Decide about the packages marked as redundant: `mshell packages` lists them.
