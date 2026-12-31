@@ -13,6 +13,7 @@ mod packages;
 mod process;
 mod refresh;
 mod snap;
+mod source;
 mod state;
 mod toggle;
 mod tools;
@@ -46,6 +47,7 @@ Usage: mshell <command>
   {packages}
 
   {bootstrap}
+  {serve}
 
   --help, --version";
 
@@ -54,6 +56,7 @@ fn usage() -> String {
         .replace("{keyboard}", keyboard::USAGE)
         .replace("{packages}", packages::USAGE)
         .replace("{bootstrap}", bootstrap::USAGE)
+        .replace("{serve}", source::USAGE.trim_start())
 }
 
 fn main() -> ExitCode {
@@ -92,6 +95,7 @@ fn run(args: &[&str]) -> Result<()> {
         [command @ ("install" | "update" | "remove"), args @ ..] => packages::run(command, args),
         ["packages", args @ ..] => packages::packages(args),
         ["bootstrap", args @ ..] => bootstrap::run(args),
+        ["serve", args @ ..] => source::serve(args),
         ["init", args @ ..] => bootstrap::init(args),
         ["--help" | "-h"] => {
             println!("{}", usage());

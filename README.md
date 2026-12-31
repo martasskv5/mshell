@@ -129,6 +129,12 @@ sh install.sh
    the login screen. Without a Vulkan driver the login screen stays as it was.
 4. The services in `services` and `user_services`, and zsh as the shell if the dotfiles have a `.zshrc`.
 
+If another device already has the packages, start `mshell serve` there and add what it says to the command here:
+`mshell bootstrap --from 192.168.1.10:8000/<code>`. pacman then asks it first for each package, and the mirrors for the
+rest. It offers the cache of pacman, and what yay has built there, so nothing from the AUR is built again. Signatures are
+checked as always; the code stands for the checksums of the packages from the AUR, which have none. This needs an open
+port in the firewall there.
+
 A device that the dotfiles do not know gets its folder in `hosts`. `bootstrap` can run again after something failed.
 
 `mshell init` creates new dotfiles in `~/dotfiles`: the folders and settings, and with `--current` also the

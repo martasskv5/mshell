@@ -16,6 +16,7 @@ use crate::{
     dotfiles::{self, Dotfiles, Settings},
     lists::Lists,
     packages::{self, runs, sudo, write_as_root},
+    source::{self, Source},
 };
 
 const DOTFILES: &str = "martasskv5/dotFiles";
@@ -40,6 +41,7 @@ pub const USAGE: &str = "\
                               The repository is an address, or <owner>/<name> on GitHub
     -y, --yes                 Ask nothing: everything, with the CachyOS repositories
     --cachyos, --no-cachyos   Add these repositories or not, without asking
+    --from <address>/<code>   Take packages from another device first, where `mshell serve` runs and says this
     --without <category>      Leave out this category of the shared packages; can be given again
   init [--current] [<repository>]
                               Create new dotfiles in ~/dotfiles, empty or with the configuration and packages of
@@ -50,6 +52,7 @@ struct Options<'a> {
     yes: bool,
     cachyos: Option<bool>,
     without: Vec<&'a str>,
+    from: Option<Source>,
     repository: Option<&'a str>,
 }
 
@@ -65,6 +68,10 @@ impl<'a> Options<'a> {
                 "--without" => options
                     .without
                     .push(args.next().context("no category given")?),
+                "--from" => {
+                    let source = args.next().context("no other device given")?;
+                    options.from = Some(Source::parse(source)?);
+                }
                 option if option.starts_with('-') => bail!("unknown option `{option}`\n{USAGE}"),
                 repository if options.repository.is_none() => options.repository = Some(repository),
                 other => bail!("unexpected `{other}`\n{USAGE}"),
@@ -123,9 +130,22 @@ pub fn run(args: &[&str]) -> Result<()> {
     );
     packages::wait_for_children()?;
     packages::keep_sudo()?;
+    source::stop_using()?;
+    if let Some(source) = &options.from {
+        step("Packages of the other device");
+        source.fetch()?;
+    }
+    let result = set_up(&options, &user);
+    // Whatever happened: it will not always be there.
+    result.and(source::stop_using())
+}
+
+fn set_up(options: &Options, user: &str) -> Result<()> {
     let mut problems = Problems(vec![]);
+    let use_source = || options.from.as_ref().map_or(Ok(()), Source::use_it);
 
     step("What the rest needs");
+    use_source()?;
     let needed = ["base-devel", "git", "openssh", "curl"];
     sudo(
         &[
@@ -140,7 +160,7 @@ pub fn run(args: &[&str]) -> Result<()> {
     if root.is_dir() {
         println!("{} is there already and stays as it is", root.display());
     } else {
-        get_dotfiles(&options, &root)?;
+        get_dotfiles(options, &root)?;
     }
     let is_new = Dotfiles::prepare(&root)?;
     let dotfiles = Dotfiles::open()?;
@@ -152,14 +172,14 @@ pub fn run(args: &[&str]) -> Result<()> {
         && match options.cachyos {
             Some(answer) => answer,
             None => confirm(
-                &options,
+                options,
                 "Add the CachyOS repositories? Some packages are only there. Their script also replaces pacman",
             )?,
         };
-    choose_categories(&options, &mut lists, is_new)?;
+    choose_categories(options, &mut lists, is_new)?;
     let count = lists.wanted().len();
     let question = format!("Set up {} with {count} packages?", dotfiles.host);
-    if !confirm(&options, &question)? {
+    if !confirm(options, &question)? {
         println!(
             "Nothing was installed. The dotfiles are in {}",
             root.display()
@@ -173,10 +193,12 @@ pub fn run(args: &[&str]) -> Result<()> {
     problems.note("multilib", enable_multilib());
     if add_cachyos {
         // Without them everything would come from elsewhere, for hours, and not as asked.
-        enable_cachyos().context(
+        enable_cachyos(&use_source).context(
             "cannot add the CachyOS repositories; try again, or go without them with --no-cachyos",
         )?;
     }
+
+    problems.note("the other device", use_source());
 
     step("Packages");
     match install_drivers(&mut lists).and_then(|()| packages::install_listed(&lists)) {
@@ -201,7 +223,7 @@ pub fn run(args: &[&str]) -> Result<()> {
 
     step("Services");
     enable(&settings, &mut problems);
-    problems.note("shell", use_zsh(&user));
+    problems.note("shell", use_zsh(user));
 
     step("Done");
     if is_new {
@@ -369,13 +391,15 @@ fn with_download(url: &str, act: impl FnOnce(&Path, &str) -> Result<()>) -> Resu
 }
 
 /// With their own script, which finds out what this processor can do.
-fn enable_cachyos() -> Result<()> {
+fn enable_cachyos(use_source: &dyn Fn() -> Result<()>) -> Result<()> {
     with_download(CACHYOS, |folder, name| {
         check(Command::new("tar").args(["-xf", name]).current_dir(folder))?;
         // Many networks block the port that it asks the key server on by default.
         let path = folder.join("cachyos-repo/cachyos-repo.sh");
         let text = fs::read_to_string(&path)?;
         let text = text.replace("--keyserver keyserver.", "--keyserver hkps://keyserver.");
+        // We do this below, when the new repositories can come from another device too.
+        let text = text.replace("\n    pacman -Syu\n}", "\n}");
         fs::write(&path, text)?;
         let mut script = Command::new("sudo");
         script
@@ -389,7 +413,10 @@ fn enable_cachyos() -> Result<()> {
         drop(script);
         yes.wait()?;
         result
-    })
+    })?;
+    use_source()?;
+    // Replaces what is here with what was built for this processor.
+    sudo(&["pacman", "-Syu", "--noconfirm"])
 }
 
 /// The makers of the graphics cards here, as PCI numbers.
