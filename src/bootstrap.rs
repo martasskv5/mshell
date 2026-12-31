@@ -15,7 +15,7 @@ use dialoguer::{Confirm, Input, MultiSelect, theme::ColorfulTheme};
 use crate::{
     dotfiles::{self, Dotfiles, Settings},
     lists::Lists,
-    packages::{self, runs, sudo},
+    packages::{self, runs, sudo, write_as_root},
 };
 
 const DOTFILES: &str = "martasskv5/dotFiles";
@@ -186,6 +186,7 @@ pub fn run(args: &[&str]) -> Result<()> {
             .push(format!("not installed: {}", failed.join(" "))),
         Err(error) => problems.note("packages", Err(error)),
     }
+    problems.note("capabilities", packages::set_capabilities(&lists));
 
     step("Repositories of others");
     for (place, address) in &settings.clone {
@@ -348,25 +349,6 @@ fn enable_multilib() -> Result<()> {
     let text = "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n";
     write_as_root("/etc/pacman.conf", text, true)?;
     sudo(&["pacman", "-Syu", "--noconfirm"])
-}
-
-fn write_as_root(path: &str, text: &str, append: bool) -> Result<()> {
-    use std::io::Write;
-    let mut command = Command::new("sudo");
-    command.arg("tee");
-    if append {
-        command.arg("-a");
-    }
-    let mut tee = command
-        .args(["--", path])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()?;
-    let mut input = tee.stdin.take().context("no input")?;
-    input.write_all(text.as_bytes())?;
-    drop(input);
-    ensure!(tee.wait()?.success(), "cannot write {path}");
-    Ok(())
 }
 
 /// Downloads into a folder of its own, which goes afterwards.

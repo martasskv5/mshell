@@ -166,6 +166,14 @@ is installed already; the start of the name is enough. Without it a package goes
 that are still here. A line `# without: Games, Fonts` in the list of a device leaves out categories of the shared list, as
 `bootstrap` writes it.
 
+`# setcap: <capabilities>` after a package lets its program, `/usr/bin/<package>`, do without root what these allow.
+`install`, `sync` and `bootstrap` set them, with a hook in `/etc/pacman.d/hooks` that repeats it after each update of the
+package. [Mission Center](https://missioncenter.io), for example, shows the network usage of each app with:
+
+```
+nethogs # setcap: cap_net_admin,cap_net_raw,cap_dac_read_search,cap_sys_ptrace+pe
+```
+
 `install` leaves alone what is up to date. With `--force` it downloads and installs it again, without the cache of
 pacman. `update --force` downloads the databases again. dotnet tools have no such option, so `--force` only updates them.
 

@@ -3,6 +3,8 @@
 use std::{
     collections::BTreeSet,
     fs,
+    io::Write,
+    path::Path,
     process::{Command, Stdio},
     sync::{
         Arc,
@@ -22,6 +24,9 @@ use crate::{
 
 /// For downloads that must not come from the cache of pacman. Beside it, so that its own user gets there.
 const FRESH_CACHE: &str = "/var/cache/pacman/mshell-fresh";
+
+/// Where pacman looks for the hooks of the administrator.
+const HOOKS: &str = "/etc/pacman.d/hooks";
 
 pub const USAGE: &str = "\
   install [options] <package>...
@@ -97,7 +102,11 @@ pub fn run(command: &str, args: &[&str]) -> Result<()> {
     let options = Options::parse(command, args)?;
     wait_for_children()?;
     match command {
-        "install" => install(&options, lists()),
+        "install" => {
+            install(&options, lists())?;
+            // Read again, because installing changed them.
+            lists().map_or(Ok(()), |lists| set_capabilities(&lists))
+        }
         "remove" => remove(&options, lists()),
         _ => update(&options),
     }
@@ -308,6 +317,45 @@ pub fn install_listed(lists: &Lists) -> Result<Vec<String>> {
     Ok(failed)
 }
 
+/// Lets programs do without root what they are marked for in the lists. Each update of a package takes that away
+/// again, also one without mshell, so a hook of pacman repeats it.
+pub fn set_capabilities(lists: &Lists) -> Result<()> {
+    for (package, capabilities) in lists.capabilities() {
+        let program = format!("/usr/bin/{package}");
+        let path = format!("{HOOKS}/mshell-{package}.hook");
+        let hook = hook(&package, &capabilities);
+        let is_set = fs::read_to_string(&path).is_ok_and(|text| text == hook);
+        if is_set || !Path::new(&program).is_file() {
+            continue;
+        }
+        println!("=== setcap {capabilities} {program}");
+        keep_sudo()?;
+        sudo(&["setcap", &capabilities, &program])?;
+        sudo(&["mkdir", "-p", HOOKS])?;
+        // Last, because with it all counts as done.
+        write_as_root(&path, &hook, false)?;
+    }
+    Ok(())
+}
+
+fn hook(package: &str, capabilities: &str) -> String {
+    format!(
+        "\
+# Written by mshell, from `# setcap:` in the package lists.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/bin/{package}
+
+[Action]
+Description = Setting the capabilities of {package}...
+When = PostTransaction
+Exec = /usr/bin/setcap {capabilities} /usr/bin/{package}
+"
+    )
+}
+
 /// Installs for this device and puts them in its list.
 pub fn install_here(lists: &mut Lists, packages: &[&str]) -> Result<()> {
     manage(Manager::Pacman, &["-S", "--needed"], false, packages)?;
@@ -410,6 +458,7 @@ pub fn packages(args: &[&str]) -> Result<()> {
         };
         install(&options, None)?;
     }
+    set_capabilities(&lists)?;
     if remove {
         let (tools, unlisted): (Vec<_>, Vec<_>) = unlisted
             .into_iter()
@@ -471,6 +520,24 @@ pub fn sudo(args: &[&str]) -> Result<()> {
         "sudo {} failed ({status})",
         args.join(" ")
     );
+    Ok(())
+}
+
+pub fn write_as_root(path: &str, text: &str, append: bool) -> Result<()> {
+    let mut command = Command::new("sudo");
+    command.arg("tee");
+    if append {
+        command.arg("-a");
+    }
+    let mut tee = command
+        .args(["--", path])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()?;
+    let mut input = tee.stdin.take().context("no input")?;
+    input.write_all(text.as_bytes())?;
+    drop(input);
+    ensure!(tee.wait()?.success(), "cannot write {path}");
     Ok(())
 }
 

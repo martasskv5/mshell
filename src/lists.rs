@@ -6,6 +6,7 @@
 //!
 //! `# redundant: <why>` after a package keeps it from being installed until you decide about it. A line
 //! `# without: Games, Fonts` in the list of a device leaves out these categories of the shared list.
+//! `# setcap: <capabilities>` after a package gives them to its program.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -36,10 +37,16 @@ fn package_of(line: &str) -> &str {
     line.split('#').next().unwrap_or_default().trim()
 }
 
+/// What comes after `# <mark>:` behind the package.
+fn mark_of<'a>(line: &'a str, mark: &str) -> Option<&'a str> {
+    let (_, comment) = line.split_once('#')?;
+    let text = comment.trim().strip_prefix(mark)?.strip_prefix(':')?;
+    Some(text.trim())
+}
+
 /// Why it is marked, if it is.
 fn redundancy_of(line: &str) -> Option<&str> {
-    let (_, comment) = line.split_once('#')?;
-    comment.trim().strip_prefix("redundant:").map(str::trim)
+    mark_of(line, "redundant")
 }
 
 fn heading_of(line: &str) -> Option<&str> {
@@ -147,6 +154,17 @@ impl Lists {
     pub fn redundant(&self) -> BTreeMap<String, String> {
         let marked = self.here().filter_map(|line| {
             Some((package_of(line).to_owned(), redundancy_of(line)?.to_owned()))
+        });
+        marked.collect()
+    }
+
+    /// The packages of this device whose program gets capabilities, and which.
+    pub fn capabilities(&self) -> BTreeMap<String, String> {
+        let marked = self.here().filter_map(|line| {
+            Some((
+                package_of(line).to_owned(),
+                mark_of(line, "setcap")?.to_owned(),
+            ))
         });
         marked.collect()
     }
@@ -418,6 +436,15 @@ mod tests {
         assert!(!lists.wanted().contains("steam"));
         lists.set_without(&[]);
         assert!(lists.lists["here"].starts_with(&["# mine".to_owned(), "zed".to_owned()]));
+    }
+
+    #[test]
+    fn capabilities_are_those_of_this_device() {
+        let shared = ["nethogs # setcap: cap_net_raw+pe", "bat # redundant: eza"];
+        let lists = lists(&shared, &["zed # setcap"], &["vim # setcap: cap_chown+pe"]);
+        let expected = [("nethogs".to_owned(), "cap_net_raw+pe".to_owned())];
+        assert_eq!(lists.capabilities(), expected.into());
+        assert!(lists.wanted().contains("nethogs"));
     }
 
     #[test]

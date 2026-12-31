@@ -318,3 +318,25 @@ fn packages_shows_what_is_marked() {
          Installed, but marked as redundant: 1\n  bat: use less\n"
     );
 }
+
+#[test]
+fn installing_sets_capabilities() {
+    let device = Device::new();
+    // Only writes down what it would do, because these paths are real.
+    device.program(
+        "sudo",
+        "#!/bin/sh\necho \"$*\" >>\"$HOME/log\"\n[ \"$1\" = tee ] && cat >>\"$HOME/log\"\nexit 0\n",
+    );
+    let marked = "sh # setcap: cap_net_raw+pe\nno-such-program # setcap: cap_net_raw+pe\n";
+    device.write("dotfiles/packages/shared.txt", marked);
+    device.write("db", "sh\nno-such-program\nold\n");
+    assert!(device.run(&["packages", "sync"]).0);
+    let log = device.read("log");
+    assert!(log.starts_with("-v\nsetcap cap_net_raw+pe /usr/bin/sh\n"));
+    assert!(log.contains("tee -- /etc/pacman.d/hooks/mshell-sh.hook\n"));
+    assert!(log.contains("\nExec = /usr/bin/setcap cap_net_raw+pe /usr/bin/sh\n"));
+    assert!(!log.contains("no-such-program"));
+    // The mark is still there, and only one list has the package.
+    assert!(device.run(&["install", "--shared", "sh"]).0);
+    assert_eq!(device.lists()[0], marked);
+}
