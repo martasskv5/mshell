@@ -55,6 +55,26 @@ include optional=true "~/.local/state/mshell/toggle.kdl"
 
 Game mode uses Noctalia, power-profiles-daemon and awww, and leaves out what is missing.
 
+## Speed
+
+Compared with the shell scripts that it replaced, on a desktop PC with niri 26.12. The median time:
+
+| | Script | mshell | |
+| --- | ---: | ---: | --- |
+| `snap left`, `right` | 70.6 ms | 19.3 ms | 3.7 times as fast |
+| `snap up`, `down` | 87.3 ms | 35.9 ms | 2.4 times |
+| `lock status` | 4.0 ms | 1.1 ms | 3.7 times |
+| `kill` | 33.4 ms | 32.9 ms | the same |
+| `link` | 43.2 ms | 2.6 ms | 16 times |
+| `collect` | 40.9 ms | 12.2 ms | 3.4 times |
+| `install`, 4 packages that are there already | 924 ms | 340 ms | 2.7 times |
+| `refresh`, until Noctalia answers | 326 ms | 346 ms | the same |
+| `refresh` if Noctalia hangs | never worked | 3.4 s | |
+
+For one `snap` the script started 34 processes and used 55 ms of processor time; mshell is one process and uses less
+than 1 ms. The rest of the time it waits for niri. Each was run 8 to 40 times in an invisible niri with one monitor,
+`refresh` with a hanging Noctalia 4 times. For `install`, sudo only pretended, so nothing was installed.
+
 ## Keyboard
 
 For the light of the Dark Project ALU87A (Midnight, ANSI, `342d:e40f`) and of ASUS laptops, ROG and TUF. If both are
