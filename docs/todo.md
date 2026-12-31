@@ -16,6 +16,7 @@ State of 2026-12-30. The reasons and the design are in [plan.md](plan.md); this 
 | `mshell install`, `update`, `remove`     | functions `i`, `u`, `r`        |                      |
 | `mshell packages [sync]`                 | `packages/source.py`, decman   |                      |
 | `mshell bootstrap`, `init`               |                                |                      |
+| `mshell refresh`                         | `Refresh.sh`                   | `Mod+Alt+R`          |
 | `mshell keyboard`                        | the web app of Dark Project    |                      |
 
 - niri 26.12: the build for it passes the nested test with both 26.12 and 26.04.

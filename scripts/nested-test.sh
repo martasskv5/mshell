@@ -37,7 +37,19 @@ window-rule {
     default-floating-position x=0 y=60 relative-to="top"
 }
 include optional=true "'"$dir"'/.local/state/mshell/toggle.kdl"' >"$dir/config.kdl"
-WAYLAND_DISPLAY=$dir/parent niri -c "$dir/config.kdl" >"$dir/log" 2>&1 &
+# What `mshell refresh` starts. They end with the folder, because niri does not end them.
+mkdir "$dir/bin"
+for command in noctalia kanshi awww-daemon; do
+    printf '#!/bin/sh
+case ${1-} in msg) echo "%s $*" >>"%s/calls"
+    case $* in *dnd-status) echo off ;; *" status") pgrep -F "%s/noctalia.pid" >/dev/null ;; esac; exit ;; esac
+[ ! -e "%s/hang" ] || trap "" TERM
+echo $$ >"%s/%s.pid"
+while [ -d "%s" ]; do sleep 0.1; done
+' "$command" "$dir" "$dir" "$dir" "$dir" "$command" "$dir" >"$dir/bin/$command"
+    chmod +x "$dir/bin/$command"
+done
+PATH=$dir/bin:$PATH WAYLAND_DISPLAY=$dir/parent niri -c "$dir/config.kdl" >"$dir/log" 2>&1 &
 pids="$! $pids"
 wait_for 'ls "$dir"/niri.*.sock >/dev/null 2>&1'
 NIRI_SOCKET=$(ls "$dir"/niri.*.sock)
@@ -103,9 +115,8 @@ for command in "kitty --config=NONE -o confirm_os_window_close=0" "alacritty"; d
 done
 
 # These would reach the running session.
-mkdir "$dir/bin"
-for command in noctalia powerprofilesctl awww notify-send; do
-    printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\ncase $* in *status) echo off ;; get) echo balanced ;; esac\n' \
+for command in powerprofilesctl awww notify-send; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\ncase $* in get) echo balanced ;; esac\n' \
         "$command" "$dir" >"$dir/bin/$command"
     chmod +x "$dir/bin/$command"
 done
@@ -122,6 +133,28 @@ grep -q 'powerprofilesctl set performance' "$dir/calls"
 toggle game; [ "$(switched)" = "" ]
 grep -q 'notification-dnd-set off' "$dir/calls"
 grep -q 'powerprofilesctl set balanced' "$dir/calls"
+
+refresh() { HOME=$dir PATH=$dir/bin:$PATH "$mshell" refresh; }
+pid_of() { cat "$dir/$1.pid" 2>/dev/null; }
+toggle game
+rm "$dir/calls"
+refresh
+grep -q 'notification-dnd-set on' "$dir/calls"
+wait_for 'kill -0 "$(pid_of kanshi)"'
+[ ! -e "$dir/awww-daemon.pid" ]
+toggle game
+# The next one does not react to being asked to end.
+touch "$dir/hang"
+first=$(pid_of noctalia) kanshi=$(pid_of kanshi)
+refresh
+second=$(pid_of noctalia)
+wait_for 'kill -0 "$(pid_of awww-daemon)"'
+if [ "$first" = "$second" ] || kill -0 "$first" 2>/dev/null; then echo "FAILED: refresh" >&2; exit 1; fi
+rm "$dir/hang"
+# Pressed twice, it still starts only one.
+refresh & sleep 0.5; refresh; wait $!
+if kill -0 "$second" 2>/dev/null; then echo "FAILED: refresh while it hangs" >&2; exit 1; fi
+[ "$(pid_of kanshi)" = "$kanshi" ]
 
 weston-terminal >/dev/null 2>&1 &
 pids="$! $pids"

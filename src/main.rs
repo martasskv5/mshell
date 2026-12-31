@@ -11,6 +11,7 @@ mod lock;
 mod niri;
 mod packages;
 mod process;
+mod refresh;
 mod snap;
 mod state;
 mod toggle;
@@ -37,6 +38,7 @@ Usage: mshell <command>
   toggle <touchpad|game>      Switch the touchpad, or game mode: no animations, notifications or wallpaper, and
                               the performance profile
   kill                        End the program of the focused window
+  refresh                     Restart Noctalia, and start kanshi and the wallpaper daemon if they are gone
   {keyboard}
 
   link                        Link the dotfiles to where the programs look for them
@@ -82,6 +84,7 @@ fn run(args: &[&str]) -> Result<()> {
         ["lock", "status"] => exit(i32::from(!lock::is_locked()?)),
         ["toggle", what] => toggle::run(what),
         ["kill"] => kill::run(),
+        ["refresh"] => refresh::run(),
         ["keyboard", args @ ..] => keyboard::run(args),
         ["link"] => Dotfiles::open()?.link(),
         ["collect"] => Dotfiles::open()?.collect(false),

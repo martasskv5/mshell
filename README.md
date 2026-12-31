@@ -15,6 +15,7 @@ binds {
     Mod+Shift+G { spawn "mshell" "toggle" "game"; }
     XF86TouchpadToggle { spawn "mshell" "toggle" "touchpad"; }
     Mod+Shift+Q { spawn "mshell" "kill"; }
+    Mod+Alt+R { spawn "mshell" "refresh"; }
 }
 ```
 
@@ -28,6 +29,7 @@ binds {
 | `mshell toggle touchpad` | Switches the touchpad off, or on again |
 | `mshell toggle game` | Game mode: no animations, notifications or wallpaper daemon, and the performance profile. Pressed again, brings back what was before |
 | `mshell kill` | Ends the program of the focused window |
+| `mshell refresh` | Restarts Noctalia, for when it did not come up or hangs, and starts kanshi and awww-daemon if they are gone |
 | `mshell keyboard` | Shows or changes the light of a Dark Project ALU87A keyboard or an ASUS laptop, see [below](#keyboard) |
 
 The dropdown terminal can be kitty, Alacritty, foot or Ghostty (the last two are not tested). Its size and place come from a

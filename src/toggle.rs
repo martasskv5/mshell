@@ -32,15 +32,10 @@ struct Before {
     wallpaper: Option<Vec<String>>,
 }
 
-const WALLPAPER_DAEMON: &str = "awww-daemon";
+pub const WALLPAPER_DAEMON: &str = "awww-daemon";
 
 pub fn run(what: &str) -> Result<()> {
-    let dir = dir()?;
-    let json = dir.join("toggle.json");
-    let mut switched: Switched = match fs::read(&json) {
-        Ok(text) => serde_json::from_slice(&text).with_context(|| json.display().to_string())?,
-        Err(_) => Switched::default(),
-    };
+    let mut switched = load()?;
     let mut niri = Niri::connect()?;
     match what {
         "touchpad" => {
@@ -69,6 +64,18 @@ pub fn run(what: &str) -> Result<()> {
         _ => bail!("cannot toggle `{what}`, only touchpad and game"),
     }
     Ok(())
+}
+
+pub fn is_game() -> Result<bool> {
+    Ok(load()?.before_game.is_some())
+}
+
+fn load() -> Result<Switched> {
+    let json = dir()?.join("toggle.json");
+    match fs::read(&json) {
+        Ok(text) => serde_json::from_slice(&text).with_context(|| json.display().to_string()),
+        Err(_) => Ok(Switched::default()),
+    }
 }
 
 /// Not `$XDG_STATE_HOME`, because the path in `config.kdl` cannot follow it.
@@ -101,7 +108,7 @@ fn config(switched: &Switched) -> String {
 /// What fails here is only reported: the rest of game mode is still worth having.
 fn start_game(before: &Before) {
     if before.do_not_disturb.is_some() {
-        attempt("noctalia", &["msg", "notification-dnd-set", "on"]);
+        silence();
     }
     if before.power_profile.is_some() {
         attempt("powerprofilesctl", &["set", "performance"]);
@@ -109,6 +116,10 @@ fn start_game(before: &Before) {
     if before.wallpaper.is_some() {
         attempt("awww", &["kill"]);
     }
+}
+
+pub fn silence() {
+    attempt("noctalia", &["msg", "notification-dnd-set", "on"]);
 }
 
 fn end_game(niri: &mut Niri, before: &Before) -> Result<()> {
