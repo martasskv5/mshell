@@ -340,3 +340,96 @@ fn installing_sets_capabilities() {
     assert!(device.run(&["install", "--shared", "sh"]).0);
     assert_eq!(device.lists()[0], marked);
 }
+
+#[test]
+fn check_names_only_what_this_device_uses() {
+    let device = Device::new();
+    let git = |folder: &str, args: &[&str]| {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(device.path(folder))
+            .args(["-c", "user.name=a", "-c", "user.email=a@example.com"])
+            .args(args)
+            .env("HOME", device.dir.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        output.stdout
+    };
+    let commit = |folder: &str| {
+        git(folder, &["add", "-A"]);
+        git(folder, &["commit", "-qm", "a"]);
+    };
+    // https leads to the folder `server`. Over ssh there is nothing.
+    let server = device.path("server");
+    device.write(
+        ".gitconfig",
+        &format!(
+            "[url \"{}\"]\n\tinsteadOf = https://example.invalid/\n[init]\n\tdefaultBranch = main\n",
+            server.display()
+        ),
+    );
+    device.program("ssh", "#!/bin/sh\nexit 1\n");
+    let release = |tag: &str| {
+        let text = format!("#!/bin/sh\nprintf https://example.invalid/releases/tag/{tag}\n");
+        device.program("curl", &text);
+    };
+    release(concat!("v", env!("CARGO_PKG_VERSION")));
+    device.program(
+        "notify-send",
+        "#!/bin/sh\nshift 3\nprintf '%s\\n' \"$@\" >>\"$HOME/log\"\n",
+    );
+    let host = &device.host;
+
+    git("dotfiles", &["init", "-q"]);
+    // No remote yet. Without a terminal the error is a notification.
+    assert!(!device.run(&["check"]).0);
+    assert!(device.read("log").contains("could not check everything"));
+    fs::remove_file(device.path("log")).unwrap();
+    commit("dotfiles");
+    git("", &["clone", "-q", "dotfiles", "server"]);
+    let origin = "git@example.invalid:";
+    git("dotfiles", &["remote", "add", "origin", origin]);
+    git("dotfiles", &["config", "branch.main.remote", "origin"]);
+    git(
+        "dotfiles",
+        &["config", "branch.main.merge", "refs/heads/main"],
+    );
+
+    // Commits of this device are nothing new, nor are changes for others.
+    device.write("dotfiles/shared/mine", "");
+    commit("dotfiles");
+    device.write("server/hosts/another/a", "");
+    device.write("server/packages/other.txt", "");
+    device.write("server/README.md", "");
+    commit("server");
+    let (worked, text) = device.run(&["check"]);
+    assert!(worked);
+    assert!(text.contains("up to date"), "{text}");
+    assert!(text.contains("nothing new"), "{text}");
+    assert!(device.run(&["check", "--notify"]).0);
+    assert!(!device.path("log").exists());
+
+    let own = format!("hosts/{host}/niri/a b");
+    device.write(&format!("server/{own}"), "");
+    device.write("server/shared/a&b", "");
+    device.write("server/packages/shared.txt", "");
+    commit("server");
+    release("v999.0.0");
+    let before = git("dotfiles", &["rev-parse", "HEAD"]);
+    let (worked, text) = device.run(&["check"]);
+    assert!(worked);
+    assert!(text.contains("mshell 999.0.0 is out"), "{text}");
+    let files = format!("3 changed files to pull\n  {own}\n  packages/shared.txt\n  shared/a&b\n");
+    assert!(text.ends_with(&files), "{text}");
+    assert_eq!(git("dotfiles", &["rev-parse", "HEAD"]), before);
+    assert!(git("dotfiles", &["status", "--porcelain"]).is_empty());
+
+    assert!(device.run(&["check", "--notify"]).0);
+    let log = device.read("log");
+    assert!(log.starts_with("mshell 999.0.0 is out\n"), "{log}");
+    assert!(
+        log.ends_with("packages/shared.txt\nshared/a&amp;b\n"),
+        "{log}"
+    );
+}

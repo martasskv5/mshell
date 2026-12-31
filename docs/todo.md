@@ -19,6 +19,7 @@ State of 2026-12-30. The reasons and the design are in [plan.md](plan.md); this 
 | `mshell refresh`                         | `Refresh.sh`                   | `Mod+Alt+R`          |
 | `mshell serve`, `bootstrap --from`       |                                |                      |
 | `mshell keyboard`                        | the web app of Dark Project    |                      |
+| `mshell check [--notify]`                |                                |                      |
 
 - niri 26.12: the build for it passes the nested test with both 26.12 and 26.04.
 - Dropdown focus: kitty used its activation token late and took the focus back, on 26.04 too. It no longer gets one.
@@ -54,6 +55,7 @@ it they do nothing, **`Mod+L`** included.
 
 ## Then
 
+- [ ] After the next release is installed on both devices, start `mshell check --notify` in `Startup_Apps.kdl`.
 - [ ] Let the keyboard follow the theme, in the Noctalia plugins: [keyboard-theme.md](keyboard-theme.md).
 - [ ] Try `mshell bootstrap` on a real new device. In a VM with a minimal Arch it works up to the desktop, login and lock
       included. Not tried: drivers of real graphics cards, and cloning over ssh.

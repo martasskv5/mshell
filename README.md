@@ -135,6 +135,22 @@ They are in `~/dotfiles`, or where `MSHELL_DOTFILES` points to.
 
 From the main host it copies to `shared`, from others to `hosts/<hostname>/apps`.
 
+## Updates
+
+`mshell check` tells whether there is a newer release of mshell, and which files `git pull` would bring to the dotfiles.
+It only names those for this device: `shared`, `home`, `mshell.json`, `hosts/<hostname>`, and the package lists of all
+devices and of this one. It changes none of them.
+
+It asks over https, also if the remote is one for ssh, so a public repository needs no key. A private one needs a key in
+the agent; it never asks for a passphrase.
+
+With `--notify` it shows a notification, and only if there is something new. If there is no network yet, it tries for
+about five minutes. For a check after each login:
+
+```kdl
+spawn-sh-at-startup "sleep 60; exec $HOME/.cargo/bin/mshell check --notify"
+```
+
 ## A new device
 
 On a fresh Arch, also a minimal one, as a user who may use sudo:

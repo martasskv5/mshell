@@ -2,6 +2,7 @@
 //! and ends.
 
 mod bootstrap;
+mod check;
 mod dotfiles;
 mod dropdown;
 mod keyboard;
@@ -44,6 +45,7 @@ Usage: mshell <command>
 
   link                        Link the dotfiles to where the programs look for them
   collect [go]                Show which configuration is not in the dotfiles yet, or copy it there
+  {check}
   {packages}
 
   {bootstrap}
@@ -54,6 +56,7 @@ Usage: mshell <command>
 fn usage() -> String {
     USAGE
         .replace("{keyboard}", keyboard::USAGE)
+        .replace("{check}", check::USAGE)
         .replace("{packages}", packages::USAGE)
         .replace("{bootstrap}", bootstrap::USAGE)
         .replace("{serve}", source::USAGE.trim_start())
@@ -92,6 +95,7 @@ fn run(args: &[&str]) -> Result<()> {
         ["link"] => Dotfiles::open()?.link(),
         ["collect"] => Dotfiles::open()?.collect(false),
         ["collect", "go"] => Dotfiles::open()?.collect(true),
+        ["check", args @ ..] => check::run(args),
         [command @ ("install" | "update" | "remove"), args @ ..] => packages::run(command, args),
         ["packages", args @ ..] => packages::packages(args),
         ["bootstrap", args @ ..] => bootstrap::run(args),
