@@ -3,9 +3,11 @@
 mod alu87a;
 mod asus;
 
-use std::fmt::Write;
+use std::{fmt::Write, fs};
 
 use anyhow::{Context, Result, bail};
+
+use crate::{state, toggle};
 
 pub const USAGE: &str = "\
   keyboard [effect] [color|rainbow] [options]
@@ -17,11 +19,14 @@ pub const USAGE: &str = "\
       only ASUS               pulse, highlight, laser, comet, flash; each model has only some
     colors                    red, orange, yellow, green, cyan, blue, purple, pink, white, or as in ff8800
     off, on                   Switch the light
+    pause, resume             Dark while nobody is there, and then as bright as before
     -b, --brightness <0-4>
     -s, --speed <1-5>
     -d, --direction <name>    wave: left, right, up, down; spiral: clockwise, counterclockwise";
 
 const MAX_BRIGHTNESS: u8 = 4;
+/// The brightness to go back to.
+const PAUSED: &str = "keyboard-paused";
 const MAX_SPEED: u8 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -212,23 +217,73 @@ fn describe(
     text
 }
 
+/// How it is now.
+struct Light {
+    text: String,
+    /// Nothing if mshell does not know the effect.
+    brightness: Option<u8>,
+}
+
+/// Changes it, or only looks. Nothing if there is no keyboard that mshell knows.
+fn change(change: Option<&Change>) -> Result<Option<Light>> {
+    // The one that was plugged in is the one in use, also at a laptop.
+    if let Some(light) = alu87a::run(change)? {
+        return Ok(Some(light));
+    }
+    asus::run(change)
+}
+
+/// For when the monitors go off. Not an error without a keyboard, because it runs on all devices.
+fn pause() -> Result<()> {
+    let brightness = change(None)?.and_then(|light| light.brightness);
+    // Dark already: switched off, or paused before.
+    let Some(brightness) = brightness.filter(|brightness| *brightness > 0) else {
+        return Ok(());
+    };
+    // Before it goes dark. In a place that outlives a restart, because the keyboard stays dark, too.
+    let file = toggle::dir()?.join(PAUSED);
+    state::replace(&file, brightness.to_string().as_bytes())?;
+    set_brightness(0)
+}
+
+fn resume() -> Result<()> {
+    let file = toggle::dir()?.join(PAUSED);
+    let Ok(text) = fs::read_to_string(&file) else {
+        return Ok(());
+    };
+    let brightness = text.trim().parse().unwrap_or(MAX_BRIGHTNESS);
+    // Something else may have lit it up meanwhile, like a new theme.
+    if change(None)?.is_some_and(|light| light.brightness == Some(0)) {
+        set_brightness(brightness.min(MAX_BRIGHTNESS))?;
+    }
+    fs::remove_file(file)?;
+    Ok(())
+}
+
+fn set_brightness(brightness: u8) -> Result<()> {
+    let wanted = Change {
+        brightness: Some(brightness),
+        ..Change::default()
+    };
+    change(Some(&wanted)).map(drop)
+}
+
 pub fn run(args: &[&str]) -> Result<()> {
     if let ["--help" | "-h"] = args {
         println!("  {USAGE}");
         return Ok(());
     }
-    let change = Change::parse(args)?;
-    let change = (!args.is_empty()).then_some(&change);
-    // The one that was plugged in is the one in use, also at a laptop.
-    let shown = if let Some(shown) = alu87a::run(change)? {
-        shown
-    } else {
-        asus::run(change)?.context(
-            "no keyboard here that mshell knows: neither a Dark Project ALU87A, nor an ASUS laptop with asusd running",
-        )?
-    };
-    if change.is_none() {
-        println!("{shown}");
+    match args {
+        ["pause"] => return pause(),
+        ["resume"] => return resume(),
+        _ => {}
+    }
+    let wanted = Change::parse(args)?;
+    let light = change((!args.is_empty()).then_some(&wanted))?.context(
+        "no keyboard here that mshell knows: neither a Dark Project ALU87A, nor an ASUS laptop with asusd running",
+    )?;
+    if args.is_empty() {
+        println!("{}", light.text);
     }
     Ok(())
 }

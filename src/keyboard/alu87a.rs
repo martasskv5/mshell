@@ -16,7 +16,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 
-use super::{Change, Color, Colors, Effect, describe, effect};
+use super::{Change, Color, Colors, Effect, Light, describe, effect};
 
 const DEVICE: &str = ":0000342D:0000E40F";
 /// The descriptor of the one interface that takes the settings starts with its usage page.
@@ -151,7 +151,7 @@ impl fmt::Display for Settings {
 }
 
 /// Changes it, or returns how it is. Nothing if there is no such keyboard.
-pub fn run(change: Option<&Change>) -> Result<Option<String>> {
+pub fn run(change: Option<&Change>) -> Result<Option<Light>> {
     let Some(path) = find(Path::new("/sys/class/hidraw"))? else {
         return Ok(None);
     };
@@ -164,7 +164,12 @@ pub fn run(change: Option<&Change>) -> Result<Option<String>> {
     if new != old {
         keyboard.write(&new)?;
     }
-    Ok(Some(new.to_string()))
+    Ok(Some(Light {
+        text: new.to_string(),
+        brightness: new
+            .effect()
+            .map(|effect| new.0[BRIGHTNESS + usize::from(effect.id)]),
+    }))
 }
 
 struct Keyboard(File);

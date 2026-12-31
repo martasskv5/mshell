@@ -66,6 +66,7 @@ mshell keyboard solid ff8800
 mshell keyboard wave rainbow --speed 4
 mshell keyboard blue --brightness 2        # the effect stays
 mshell keyboard off                        # and on
+mshell keyboard pause                      # and resume, with the brightness from before
 ```
 
 | Effects | |
@@ -76,6 +77,11 @@ mshell keyboard off                        # and on
 
 What is not named stays as it is. Effects that are always in all colors, like `cycle`, change to `solid` if you name
 only a color. The brightness goes from 0 to 4 and the speed from 1 to 5. `on` after `off` is full brightness.
+`pause` is for when the monitors go off, as in the configuration of swayidle:
+
+```
+timeout 330 'niri msg action power-off-monitors; mshell keyboard pause' resume 'mshell keyboard resume'
+```
 
 **ALU87A:** it keeps all of it in the profile that is in use, also without mshell. Others by Dark Project speak another
 protocol. It needs access to the keyboard, by `/etc/udev/rules.d/70-darkproject.rules`. Plug it in again after that:

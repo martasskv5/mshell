@@ -9,7 +9,7 @@ use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Change, Color, Colors, Effect, MAX_BRIGHTNESS, describe, effect};
+use super::{Change, Color, Colors, Effect, Light, MAX_BRIGHTNESS, describe, effect};
 
 const SERVICE: &str = "xyz.ljones.Asusd";
 const INTERFACE: &str = "xyz.ljones.Aura";
@@ -180,7 +180,7 @@ fn capitalized(word: &str) -> String {
 }
 
 /// Changes it, or returns how it is. Nothing if there is no such keyboard, or no asusctl.
-pub fn run(change: Option<&Change>) -> Result<Option<String>> {
+pub fn run(change: Option<&Change>) -> Result<Option<Light>> {
     let output = Command::new("busctl")
         .args(["--system", "--json=short", "call", SERVICE, "/"])
         .args(["org.freedesktop.DBus.ObjectManager", "GetManagedObjects"])
@@ -201,7 +201,10 @@ pub fn run(change: Option<&Change>) -> Result<Option<String>> {
         let status = Command::new("busctl").arg("--system").args(&write).status();
         ensure!(status?.success(), "asusctl did not take the change");
     }
-    Ok(Some(new.describe()))
+    Ok(Some(Light {
+        text: new.describe(),
+        brightness: new.effect().map(|_| new.shown_brightness()),
+    }))
 }
 
 #[cfg(test)]

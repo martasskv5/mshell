@@ -79,7 +79,7 @@ fn load() -> Result<Switched> {
 }
 
 /// Not `$XDG_STATE_HOME`, because the path in `config.kdl` cannot follow it.
-fn dir() -> Result<PathBuf> {
+pub fn dir() -> Result<PathBuf> {
     let home = std::env::home_dir().context("no home folder")?;
     let dir = home.join(".local/state/mshell");
     fs::create_dir_all(&dir).with_context(|| dir.display().to_string())?;
